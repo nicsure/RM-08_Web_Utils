@@ -124,7 +124,10 @@ Every live value is one of two types, and its name shows which.
 | VFO | the VFO’s name in front | `a.rx_frequency`, `active.smeter` |
 | Global | no VFO in front | `voltage`, `time` |
 
-The stored channel properties use the same names in layouts: `channel_number` (1 to 999), `channel_name`, `rx_frequency`, `tx_frequency`, `rx_tone`, `tx_tone`, `modulation`, `bandwidth`, `busy_lock`, `tx_power`, `reversed`, `scramble`, `pttid` and `pttid_type`. A VFO also has its group’s number and name, described under Group mode below.
+The stored channel properties use the same names in layouts: `channel_number` (1 to 999), `channel_name`, `rx_frequency`, `tx_frequency`, `rx_tone`, `tx_tone`, `modulation`, `bandwidth`, `busy_lock`, `tx_power`, `reversed`, `scramble`, `pttid`, `pttid_type` and `pttid_code`. A VFO also has its group’s number and name, described under Group mode below.
+
+- `scramble` shows the scrambler frequency in Hz, 2600 to 4500, or Off. Compare it with `on`, `off` or a frequency: `if (vfo.scramble == 3300)`. Off counts as 0 in a comparison such as `vfo.scramble < 3000`.
+- `pttid_code` shows the PTT ID code as four hex digits, such as 12EF. It cannot be compared: test `pttid` to see whether a PTT ID is sent.
 
 ## Frequencies, whole or in parts
 
@@ -233,7 +236,7 @@ These fields are compared with words:
 | --- | --- |
 | `mode` | `frequency`, `channel`, `group` |
 | `state` | `none`, `squelch_closed`, `squelch_open`, `scanning`, `scan_monitor`, `transmit` |
-| `modulation` | `FM`, `AM`, `USB` |
+| `modulation` | `FM`, `AM`, `USB`, `LSB` |
 | `bandwidth` | `wide`, `narrow` |
 | `rx_tone`, `tx_tone`, `heard_tone` | `none` |
 | `busy_lock`, `reversed`, `scramble` | `on`, `off`, or the name alone: `if (vfo.reversed)` |

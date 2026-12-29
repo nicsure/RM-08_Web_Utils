@@ -8,17 +8,17 @@ const UI = (() => {
 const GLOBALS = ['time', 'voltage', 'tx_time', 'vfo_count', 'radio.squelch', 'radio.signal_level', 'radio.smeter', 'radio.dbm'];
 const FIELDS = ['state', 'letter', 'channel_name', 'rx_frequency', 'rx_tone', 'modulation', 'bandwidth', 'smeter',
   'channel_number', 'tx_power', 'mode', 'tx_frequency', 'tx_tone', 'busy_lock', 'reversed', 'scramble', 'pttid', 'pttid_type',
-  'group_name', 'group_number', 'signal_level', 'dbm', 'heard_tone', 'step'];
+  'group_name', 'group_number', 'signal_level', 'dbm', 'heard_tone', 'step', 'pttid_code'];
 const ROLES = ['', 'a', 'b', 'c', 'active', 'inactive1', 'inactive2'];
 const STATES = ['none', 'squelch_closed', 'squelch_open', 'scanning', 'scan_monitor', 'transmit'];
 const OFFON = ['off', 'on'];
 /* Fields held as a number: the words a condition can test, and the text that is shown */
-const ENUMS = { state: STATES, mode: ['frequency', 'channel', 'group'], modulation: ['FM', 'AM', 'USB'], bandwidth: ['wide', 'narrow'],
+const ENUMS = { state: STATES, mode: ['frequency', 'channel', 'group'], modulation: ['FM', 'AM', 'USB', 'LSB'], bandwidth: ['wide', 'narrow'],
   pttid: ['none', 'bot', 'eot', 'both'], pttid_type: ['DTMF', 'MDC1200'], busy_lock: OFFON, reversed: OFFON, scramble: OFFON,
   rx_tone: ['none'], tx_tone: ['none'], heard_tone: ['none'], tx_power: ['no_transmit', 'zero', 'very_low', 'low', 'medium', 'high', 'very_high'] };
 const LABELS = { state: ['', 'Squelch closed', 'Squelch open', 'Scanning', 'Scan monitor', 'Transmit'], mode: ['Frequency', 'Channel', 'Group'],
-  modulation: ['FM', 'AM', 'USB'], bandwidth: ['Wide', 'Narrow'], pttid: ['None', 'BOT', 'EOT', 'Both'], pttid_type: ['DTMF', 'MDC1200'],
-  busy_lock: ['Off', 'On'], reversed: ['Off', 'On'], scramble: ['Off', 'On'],
+  modulation: ['FM', 'AM', 'USB', 'LSB'], bandwidth: ['Wide', 'Narrow'], pttid: ['None', 'BOT', 'EOT', 'Both'], pttid_type: ['DTMF', 'MDC1200'],
+  busy_lock: ['Off', 'On'], reversed: ['Off', 'On'],
   tx_power: ['No transmit', 'Zero', 'Very low', 'Low', 'Medium', 'High', 'Very high'] };
 /* The icons by number, as in nicfw_icon_font.h. The numbers are stored in layouts: only add at the end */
 const ICONS = ['none', 'transmit', 'receive', 'scan', 'busy_lock', 'reversed', 'scramble', 'ctcss', 'dcs', 'frequency_mode', 'channel_mode', 'group_mode',
@@ -243,6 +243,7 @@ function compile(src) {
   const rhs = (x, name, vfo, n) => {
     name = OLD[name] || name;
     const f = name.split('.').pop();
+    if (f === 'pttid_code' && !name.startsWith('setting.')) fail(n, '"pttid_code" can be shown but not compared: test "pttid" instead');
     let E = name.startsWith('setting.') ? undefined : ENUMS[f], scale = TENTHS.includes(f) ? 10 : f === 'step' ? 100 : 1;
     if (name.startsWith('setting.')) { vid(name, null, n); const S = settings.get(f); E = S.choices; scale = S.scale || 1; }
     if (x.startsWith('setting.')) {
@@ -252,6 +253,7 @@ function compile(src) {
     if (E) return E.includes(x) ? [E.indexOf(x), 0] : fail(n, `"${name}" cannot be "${x}"`);
     return /^-?\d/.test(x) ? [round(parseFloat(x) * scale), 0] : fail(n, `"${name}" cannot be "${x}"`);
   };
+  const isScramble = v => !v.startsWith('setting.') && v.endsWith('.scramble');
   /* a condition -> a list the radio works through with a small stack */
   const cond = (tk, vfo, n) => {
     let p = 0;
@@ -264,12 +266,18 @@ function compile(src) {
         const i = vid(v, null, n);
         return setting(v).kind === 0 ? pack(n, 'BBH', 0, i, 1) : fail(n, `"${v}" is not an on/off setting`);
       }
-      if (ENUMS[v.split('.').pop()] === OFFON && !OPS.includes(tk[p]) && tk[p] !== '=') return pack(n, 'BBH', 0, vid(v, vfo, n), 1);
+      if (ENUMS[v.split('.').pop()] === OFFON && !OPS.includes(tk[p]) && tk[p] !== '=') return pack(n, 'BBH', isScramble(v) ? 1 : 0, vid(v, vfo, n), isScramble(v) ? 0 : 1);
       const op = tk[p++];
       let x = tk[p++];
       if (x === '-' && tk[p] !== undefined) x += tk[p++];
       if (op === '=') fail(n, 'use "==" to compare');
       if (x === undefined || !OPS.includes(op)) fail(n, `cannot read the condition "${tk.join(' ')}"`);
+      if (isScramble(v)) {                               // kept in hundreds of Hz, 0 = off. "on" is anything but 0
+        const hz = Number(x), way = OPS.indexOf(op), i = vid(v, vfo, n);
+        if (OFFON.includes(x) && way < 2) return pack(n, 'BBh', x === 'on' ? 1 - way : way, i, 0);
+        if (!/^\d+$/.test(x) || hz % 100 || hz > 9900) fail(n, `"${v}" cannot be "${x}": use on, off or a frequency in Hz such as 3300`);
+        return pack(n, 'BBh', way, i, hz / 100);
+      }
       const [k, ref] = rhs(x, v, vfo, n);
       return pack(n, 'BBh', OPS.indexOf(op) | ref, vid(v, vfo, n), k);
     };
@@ -688,7 +696,7 @@ class Screen {
   iconNumber([how, k], R) {
     if (how === 3) return k;
     const v = get(R, k), f = FIELDS[k & 31];
-    return v === null ? 0 : ICONS.indexOf(ICON_OF[f][f.endsWith('_tone') ? (v ? v & 0x8000 ? 2 : 1 : 0) : v]);
+    return v === null ? 0 : ICONS.indexOf(ICON_OF[f][f.endsWith('_tone') ? (v ? v & 0x8000 ? 2 : 1 : 0) : f === 'scramble' ? +!!v : v]);
   }
   words(it, R) {
     if (it.icon) return String.fromCharCode(1 + this.iconNumber(it.icon, R));      // one character, which the drawing code takes as an icon
@@ -703,6 +711,8 @@ class Screen {
         t += lo ? f.slice(lo - 1, hi) : mhz + (hi ? '.' + f.slice(0, hi) : '');
       } else if (LABELS[name]) t += LABELS[name][v];
       else if (name.endsWith('_tone')) t += tone(v);
+      else if (name === 'scramble') t += v ? v * 100 : 'Off';                   // kept in hundreds of Hz, shown in Hz
+      else if (name === 'pttid_code') t += v.toString(16).toUpperCase().padStart(4, '0');
       else if (name === 'step') t += String(Number((v / 100).toFixed(2)));      // kept in 10 Hz, shown in kHz
       else if (TENTHS.includes(name)) t += d ? (v / 10).toFixed(1) : round(v / 10);
       else t += bytesOf(String(v));

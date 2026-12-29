@@ -9,7 +9,7 @@ const VFOS = ['a', 'b', 'c'];
 const floorDbm = hz => hz < 30e6 ? -127 : -147, minus = n => String(n).replace('-', '−');
 const sUnit = db => Math.min(9, Math.floor(db / 6)), sText = db => `S${sUnit(db)}` + (db > 54 ? ` +${db - 54} dB` : '');
 const vfo = (name, hz, tone, state, level, mode, number, group) => ({ channel_name: name, rx_frequency: hz, tx_frequency: hz, rx_tone: tone, tx_tone: tone, heard_tone: 0, step: 1250, state, smeter: sUnit(level), signal_level: level, dbm: level + floorDbm(hz), mode,
-  channel_number: number, modulation: 0, bandwidth: 0, tx_power: 5, busy_lock: 0, reversed: 0, scramble: 0, pttid: 0, pttid_type: 0, group_name: group, group_number: number });
+  channel_number: number, modulation: 0, bandwidth: 0, tx_power: 5, busy_lock: 0, reversed: 0, scramble: 0, pttid: 0, pttid_type: 0, pttid_code: 0, group_name: group, group_number: number });
 const freshRadio = () => ({ time: '21:47', voltage: 138, tx_time: 12, 'radio.squelch': 1, enabled: 'abc', active: 'a', receiving: '',
   vfos: { a: vfo('Calling', 145500000, 885, 2, 42, 1, 1, 'Repeaters'), b: vfo('Repeater', 433125000, 0x8000 + 0o23, 1, 0, 0, 2, 'Group-02'), c: vfo('PMR 1', 446006250, 0, 1, 0, 1, 3, 'Group-03') } });
 
@@ -222,6 +222,8 @@ const freq = (k, v, label) => field('v-' + k, label, `<span class="step"><button
 const pick = (k, V, label) => field('v-' + k, label, `<select id="v-${k}">${opts(UI.LABELS[k], V[k])}</select>`);
 const tick = (k, V, label) => `<label class="f tick" for="v-${k}"><input type="checkbox" id="v-${k}" ${V[k] ? 'checked' : ''}><span>${label}</span></label>`;
 const STEPS = [250, 500, 625, 833, 1000, 1250, 2500, 5000, 10000];
+const SCRAMBLE = [0, ...Array.from({ length: 20 }, (_, i) => 26 + i)];         // hundreds of Hz, 0 = off
+const hex4 = v => v.toString(16).toUpperCase().padStart(4, '0');
 function vfoFields() {
   const V = store.radio.vfos[editing];
   $('fields').innerHTML = `<div class="grid">${seg('mode', UI.LABELS.mode, V.mode, `VFO ${editing.toUpperCase()} mode`)}${seg('state', UI.STATES.map(s => NAMES[s]), V.state, 'State')}
@@ -234,12 +236,14 @@ function vfoFields() {
     ${field('v-signal_level', `Last signal, <output id="o-signal">${sText(V.signal_level)}</output>, <output id="o-dbm">${minus(V.dbm)}</output> dBm`, `<input id="v-signal_level" type="range" min="0" max="94" value="${V.signal_level}">`)}
     ${field('v-rx_tone', 'Receive tone', `<input id="v-rx_tone" type="text" value="${UI.tone(V.rx_tone)}" placeholder="88.5 or D023" autocomplete="off">`)}${field('v-tx_tone', 'Transmit tone', `<input id="v-tx_tone" type="text" value="${UI.tone(V.tx_tone)}" placeholder="88.5 or D023" autocomplete="off">`)}${field('v-heard_tone', 'Tone heard', `<input id="v-heard_tone" type="text" value="${UI.tone(V.heard_tone)}" placeholder="None" autocomplete="off">`)}
     ${pick('modulation', V, 'Modulation')}${pick('bandwidth', V, 'Bandwidth')}${pick('tx_power', V, 'Transmit power')}
-    ${pick('pttid', V, 'PTT ID')}${pick('pttid_type', V, 'PTT ID type')}${tick('busy_lock', V, 'Busy lock')}${tick('reversed', V, 'Reversed')}${tick('scramble', V, 'Scramble')}</div>`;
+    ${pick('pttid', V, 'PTT ID')}${pick('pttid_type', V, 'PTT ID type')}${field('v-pttid_code', 'PTT ID code', `<input id="v-pttid_code" type="text" maxlength="4" value="${hex4(V.pttid_code)}" placeholder="4 hex digits" autocomplete="off">`)}
+    ${field('v-scramble', 'Scrambler', `<select id="v-scramble">${SCRAMBLE.map(s => `<option value="${s}"${s === V.scramble ? ' selected' : ''}>${s ? s * 100 + ' Hz' : 'Off'}</option>`).join('')}</select>`)}${tick('busy_lock', V, 'Busy lock')}${tick('reversed', V, 'Reversed')}</div>`;
 }
 const whole = (e, lo, hi) => { const v = e.value.trim() === '' ? NaN : Number(e.value); return Number.isInteger(v) && v >= lo && v <= hi ? v : NaN; };
 $('fields').addEventListener('input', e => {
   const k = e.target.id.slice(2), V = store.radio.vfos[editing];
   const v = k.endsWith('_frequency') ? (e.target.value.trim() === '' && k[0] === 't' ? 0 : readMhz(e.target.value)) : k.endsWith('_tone') ? readTone(e.target.value) : k.endsWith('_name') ? e.target.value
+    : k === 'pttid_code' ? (/^[0-9a-f]{4}$/i.test(e.target.value.trim()) ? parseInt(e.target.value, 16) : NaN)
     : e.target.type === 'checkbox' ? +e.target.checked : k === 'channel_number' ? whole(e.target, 1, 999) : k === 'group_number' ? whole(e.target, 1, 255) : +e.target.value;
   const bad = Number.isNaN(v);
   e.target.setAttribute('aria-invalid', bad);
@@ -389,6 +393,7 @@ $('help').innerHTML = `<h2>Keys</h2>${table([['Ctrl+Space', 'List what can go at
 <p>After <code>vfo.</code> these are the last signal that VFO saw. After <code>radio.</code> they are what the receiver hears now, whichever VFO it is on. A layout can have as many meters as fit.</p>
 <p><code>heard_tone</code> is the tone the Tone Monitor detects, such as 88.5 or D023. It is <code>none</code> when no tone is heard or the Tone Monitor is off.</p>
 <p><code>step</code> is the VFO's tuning step in kHz, such as 12.5. Each VFO has its own.</p>
+<p><code>scramble</code> shows the scrambler frequency in Hz, or Off. Compare it with <code>on</code>, <code>off</code> or a frequency such as 3300. <code>pttid_code</code> shows four hex digits and cannot be compared.</p>
 <h2>Settings in every layout</h2>${table(Object.entries(UI.BUILTIN_SETTINGS).map(([k, S]) => [k, `${S.kind === 2 ? `${S.lo} to ${S.hi} pixels, ` : 'A colour, '}default <code>${S.default}</code>`]))}<p>They shape every <code>meter</code>. To change a default: <code>setting segment_gap { default: 1; }</code></p>
 <h2>Icons</h2>${table([['value: scan;', 'Always the same icon: ' + code(UI.ICONS)], ['value: vfo.mode;', 'The icon follows the field: ' + code(Object.keys(UI.ICON_OF))]])}
 <h2>Words to compare with</h2>${table(Object.entries(UI.ENUMS).filter(([k]) => k !== 'tx_tone').map(([k, v]) => [k, code(v)]))}

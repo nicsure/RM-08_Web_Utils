@@ -237,7 +237,11 @@ row {
 </tr>
 </tbody>
 </table></div>
-<p>The stored channel properties use the same names in layouts: <code>channel_number</code> (1 to 999), <code>channel_name</code>, <code>rx_frequency</code>, <code>tx_frequency</code>, <code>rx_tone</code>, <code>tx_tone</code>, <code>modulation</code>, <code>bandwidth</code>, <code>busy_lock</code>, <code>tx_power</code>, <code>reversed</code>, <code>scramble</code>, <code>pttid</code> and <code>pttid_type</code>. A VFO also has its group’s number and name, described under Group mode below.</p>
+<p>The stored channel properties use the same names in layouts: <code>channel_number</code> (1 to 999), <code>channel_name</code>, <code>rx_frequency</code>, <code>tx_frequency</code>, <code>rx_tone</code>, <code>tx_tone</code>, <code>modulation</code>, <code>bandwidth</code>, <code>busy_lock</code>, <code>tx_power</code>, <code>reversed</code>, <code>scramble</code>, <code>pttid</code>, <code>pttid_type</code> and <code>pttid_code</code>. A VFO also has its group’s number and name, described under Group mode below.</p>
+<ul>
+<li><code>scramble</code> shows the scrambler frequency in Hz, 2600 to 4500, or Off. Compare it with <code>on</code>, <code>off</code> or a frequency: <code>if (vfo.scramble == 3300)</code>. Off counts as 0 in a comparison such as <code>vfo.scramble &lt; 3000</code>.</li>
+<li><code>pttid_code</code> shows the PTT ID code as four hex digits, such as 12EF. It cannot be compared: test <code>pttid</code> to see whether a PTT ID is sent.</li>
+</ul>
 <h2 id="frequencies-whole-or-in-parts">Frequencies, whole or in parts</h2>
 <p>A frequency can be shown as it is, cut to fewer decimal places, or in parts.</p>
 <div class="wide"><table>
@@ -375,7 +379,7 @@ screen focus {
 </tr>
 <tr>
 <td><code>modulation</code></td>
-<td><code>FM</code>, <code>AM</code>, <code>USB</code></td>
+<td><code>FM</code>, <code>AM</code>, <code>USB</code>, <code>LSB</code></td>
 </tr>
 <tr>
 <td><code>bandwidth</code></td>
