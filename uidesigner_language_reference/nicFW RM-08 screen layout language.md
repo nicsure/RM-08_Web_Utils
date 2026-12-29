@@ -6,7 +6,7 @@ Layouts are written in a language that reads like C. A web page or PC tool turns
 
 This is a draft. A PC prototype runs everything below using the real nicFW font and text code, and nothing has been added to the firmware yet.
 
-The [layout designer](https://claude.ai/artifact/CmfTNcnPBSqDWaBw6UcoHi) is a web page for trying layouts. It shows the display as you type, with controls for the state of a pretend radio. The work is on the main radio mode first, and other modes come later.
+The [layout designer](../uidesigner/index.html) is a web page for trying layouts. It shows the display as you type, with controls for the state of a pretend radio. The work is on the main radio mode first, and other modes come later.
 
 ## The style of the language
 

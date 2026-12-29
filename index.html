@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>nicFW web tools for the Radtel RM-08</title>
+<meta name="description" content="Web tools for nicFW, custom firmware for the Radtel RM-08 radio.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e7e4df,#171513);--panel:light-dark(#fff,#221f1c);--ink:light-dark(#171513,#f1ede7);--soft:light-dark(#5e5850,#aaa297);--line:light-dark(#cfcac2,#3b3630);--accent:light-dark(#c8371e,#ff7a5c)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 "Schibsted Grotesk",system-ui,sans-serif}
+main{max-width:760px;margin:0 auto;padding:clamp(32px,9vh,96px) 20px 48px}
+h1{font-size:clamp(28px,6vw,40px);line-height:1.1;margin:0 0 12px;text-wrap:balance}
+p{margin:0}
+.intro{color:var(--soft);max-width:56ch;margin-bottom:32px}
+ul{list-style:none;margin:0;padding:0;background:var(--panel);border-radius:4px}
+li+li{border-top:1px solid var(--line)}
+a{display:block;padding:20px;color:inherit;text-decoration:none;border-radius:4px}
+h2{font-size:21px;line-height:1.25;margin:0 0 4px;color:var(--accent)}
+a:hover h2{text-decoration:underline;text-underline-offset:3px}
+a:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+</style>
+</head>
+<body>
+<main>
+<h1>nicFW web tools for the RM-08</h1>
+<p class="intro">nicFW is custom firmware for the Radtel RM-08, and is still in development. These tools run in your browser, with nothing to install.</p>
+<ul>
+  <!-- To add a tool, copy one <li> block and change the link, name and description. -->
+  <li><a href="uidesigner/index.html">
+    <h2>Layout designer</h2>
+    <p>Design what the radio's screen shows. You write the layout and see the display change as you type.</p>
+  </a></li>
+  <li><a href="uidesigner_language_reference/index.html">
+    <h2>Layout language reference</h2>
+    <p>How to write a layout: text, icons, meters, colours, conditions and settings, with examples and pictures.</p>
+  </a></li>
+</ul>
+</main>
+</body>
+</html>

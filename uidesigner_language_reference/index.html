@@ -1,0 +1,708 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>nicFW RM-08 layout language reference</title>
+<meta name="description" content="How to write screen layouts for nicFW on the Radtel RM-08.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e7e4df,#171513);--panel:light-dark(#fff,#221f1c);--ink:light-dark(#171513,#f1ede7);--soft:light-dark(#5e5850,#aaa297);--line:light-dark(#cfcac2,#3b3630);--accent:light-dark(#b8321a,#ff7a5c);--mono:ui-monospace,"Cascadia Mono",Consolas,Menlo,monospace}
+*{box-sizing:border-box}
+html{scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Schibsted Grotesk",system-ui,sans-serif}
+.page{max-width:1120px;margin:0 auto;padding:24px 20px 64px;display:grid;grid-template-columns:230px minmax(0,1fr);gap:24px 32px;align-items:start}
+header{grid-column:1/-1}
+header p{margin:0 0 8px;display:flex;flex-wrap:wrap;gap:4px 20px}
+h1{font-size:clamp(26px,5vw,36px);line-height:1.15;margin:0;text-wrap:balance}
+nav{position:sticky;top:16px;max-height:calc(100vh - 32px);overflow:auto;font-size:15px;line-height:1.35}
+nav summary{font-weight:700;cursor:pointer;padding:4px 0}
+nav ul{list-style:none;margin:4px 0 0;padding:0}
+nav a{display:block;padding:5px 0;color:var(--soft);text-decoration:none}
+nav a:hover{color:var(--ink);text-decoration:underline}
+main{background:var(--panel);border-radius:4px;padding:clamp(16px,4vw,36px)}
+main>:first-child{margin-top:0}
+main>p,main>ul,main>ol{max-width:70ch}
+h2{font-size:23px;line-height:1.25;margin:44px 0 12px;padding-top:20px;border-top:1px solid var(--line)}
+a{color:var(--accent)}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+li{margin:6px 0}
+ul,ol{padding-left:22px}
+code{font:.9em var(--mono);background:var(--bg);padding:1px 4px;border-radius:3px;overflow-wrap:anywhere}
+pre{background:var(--bg);border-radius:4px;padding:14px;overflow:auto;line-height:1.5}
+pre code{background:none;padding:0;font-size:14px;overflow-wrap:normal}
+.wide{overflow:auto;margin:16px 0}
+table{border-collapse:collapse;min-width:min(100%,420px)}
+th,td{text-align:left;vertical-align:top;padding:8px 20px 8px 0;border-bottom:1px solid var(--line)}
+td code{overflow-wrap:normal}
+img{max-width:100%;height:auto;border-radius:4px}
+@media(max-width:820px){.page{grid-template-columns:minmax(0,1fr)}nav{position:static;max-height:none}}
+</style>
+</head>
+<body>
+<div class="page">
+<header>
+<p><a href="../index.html">All web tools</a><a href="../uidesigner/index.html">Layout designer</a></p>
+<h1>nicFW RM-08 layout language reference</h1>
+</header>
+<nav aria-label="Contents"><details open><summary>Contents</summary><ul><li><a href="#the-style-of-the-language">The style of the language</a></li><li><a href="#text-boxes-and-circles">Text, boxes and circles</a></li><li><a href="#icons">Icons</a></li><li><a href="#transmit-power-levels">Transmit power levels</a></li><li><a href="#text-width-and-scrolling">Text width and scrolling</a></li><li><a href="#vfo-values-and-global-values">VFO values and global values</a></li><li><a href="#frequencies-whole-or-in-parts">Frequencies, whole or in parts</a></li><li><a href="#vfo-areas">VFO areas</a></li><li><a href="#choosing-what-to-show-with-if">Choosing what to show with if</a></li><li><a href="#group-mode">Group mode</a></li><li><a href="#user-settings-and-the-layout-menu">User settings and the Layout menu</a></li><li><a href="#signal-meter-and-the-settings-in-every-layout">Signal meter and the settings in every layout</a></li><li><a href="#signal-strength">Signal strength</a></li><li><a href="#tone-monitor">Tone Monitor</a></li><li><a href="#tuning-step">Tuning step</a></li><li><a href="#colours-that-follow-radio-state">Colours that follow radio state</a></li><li><a href="#redrawing-only-what-a-change-affects">Redrawing only what a change affects</a></li><li><a href="#from-text-to-screen">From text to screen</a></li><li><a href="#size-and-speed">Size and speed</a></li><li><a href="#open-questions">Open questions</a></li></ul></details></nav>
+<main>
+<p>Layouts are written in a language that reads like C. A web page or PC tool turns the text into compact data, and the radio draws from that data. Two sample screens with their settings come to 2,737 bytes.</p>
+<p>This is a draft. A PC prototype runs everything below using the real nicFW font and text code, and nothing has been added to the firmware yet.</p>
+<p>The <a href="../uidesigner/index.html">layout designer</a> is a web page for trying layouts. It shows the display as you type, with controls for the state of a pretend radio. The work is on the main radio mode first, and other modes come later.</p>
+<h2 id="the-style-of-the-language">The style of the language</h2>
+<pre><code>font title { height: 48; weight: 4; }
+
+text {
+  x: 160;  y: 27;  align: center;
+  font: title;  color: rxfreq_col(vfo);
+  value: vfo.channel_name;
+}
+</code></pre>
+<ul>
+<li>Blocks use braces, and every value is a named property ending in a semicolon. Properties can be in any order, and <code>x</code> and <code>y</code> are 0 if left out.</li>
+<li>The elements so far are <code>text</code>, <code>icon</code>, <code>row</code>, <code>box</code>, <code>circle</code>, <code>bar</code> and <code>meter</code>.</li>
+<li><code>value</code> can join pieces with <code>+</code>, such as <code>"Ch " + vfo.channel_number</code>. <code>decimals</code> sets the decimal places.</li>
+<li>A <code>font</code> names a height, width and weight. An element can instead set <code>font_height</code>, <code>font_width</code> and <code>font_weight</code> itself.</li>
+<li><code>//</code> and <code>/* */</code> are comments.</li>
+</ul>
+<h2 id="text-boxes-and-circles">Text, boxes and circles</h2>
+<pre><code>text   { x: 24; y: 140; font: small; value: &quot;Frequency&quot;; }
+
+box    { x: 8; y: 8; width: 68; height: 44; fill: SKY; }
+box    { x: 8; y: 130; width: 304; height: 100; corner: 14;
+         fill: PANEL; outline: lamp(active); line_width: 3; }
+
+circle { x: 122; y: 88; radius: 26; outline: SKY; line_width: 2; }
+circle { x: 280; y: 88; radius: 20; fill: lamp(active); outline: WHITE; line_width: 2; }
+</code></pre>
+<ul>
+<li><strong>Literal text</strong> goes in quotes, alone or joined to live values.</li>
+<li><strong>Boxes and circles</strong> take a <code>fill</code>, an <code>outline</code> or both. An outline can have any <code>line_width</code>, and is 1 pixel wide if none is given.</li>
+<li><strong>Colours</strong> can come from colour functions and settings, as with text. Here <code>lamp</code> is a colour function, so the circle works as a status lamp.</li>
+<li><strong>A box’s</strong> <code>x</code> and <code>y</code> are its top left corner, and <code>corner</code> rounds its corners. <strong>A circle’s</strong> are its centre.</li>
+</ul>
+<p>The prototype drew this screen while receiving and on transmit. The TX badge is a box and text inside an <code>if</code>.</p>
+<p><img loading="lazy" alt="Boxes and circles, filled, outlined and both, with a round lamp and a rounded panel that turn from green to red on transmit" src="images/image-de9e727ab7132436.png" /></p>
+<p>Elements are drawn in the order they are written, so text placed after a filled shape sits on top of it. If the shape changes colour, whatever lies on it is redrawn too. Text must fit inside the shape, and a round shape must sit on a single background colour, because its smooth edges blend into it.</p>
+<h2 id="icons">Icons</h2>
+<p>An icon takes the same position, font and colour properties as text, and sits on the same line as text of the same font. Its value is either the name of an icon or a VFO field.</p>
+<pre><code>icon { x: 6;  y: 40; font: name; color: RED; value: no_transmit; }   // always this icon
+icon { x: 30; y: 40; font: name; value: vfo.mode; }                  // follows the VFO's mode
+
+row {
+  x: 6; y: 2;
+  text { font: small; value: active.bandwidth + &quot; &quot;; }
+  icon { font: small; value: active.tx_power; }
+}
+</code></pre>
+<div class="wide"><table>
+<thead>
+<tr>
+<th>VFO field</th>
+<th>Icon shown</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>mode</code></td>
+<td><code>frequency_mode</code>, <code>channel_mode</code> or <code>group_mode</code></td>
+</tr>
+<tr>
+<td><code>tx_power</code></td>
+<td><code>power_0</code> to <code>power_6</code></td>
+</tr>
+<tr>
+<td><code>state</code></td>
+<td><code>receive</code> when the squelch is open, <code>scan</code> for both scanning states, <code>transmit</code>, otherwise nothing</td>
+</tr>
+<tr>
+<td><code>rx_tone</code>, <code>tx_tone</code>, <code>heard_tone</code></td>
+<td><code>ctcss</code>, <code>dcs</code>, or nothing without a tone</td>
+</tr>
+<tr>
+<td><code>busy_lock</code>, <code>reversed</code>, <code>scramble</code></td>
+<td>The icon of that name when on, nothing when off</td>
+</tr>
+</tbody>
+</table></div>
+<p><img loading="lazy" alt="The Icons sample: the top row follows the active VFO, and below it is every icon, with power levels 0 to 6 in the last blue row" src="images/image-e025fc1969e6cbc6.png" /></p>
+<ul>
+<li>All icons of a font are equally wide, so one can replace another without moving anything. An icon showing nothing keeps its place.</li>
+<li><code>no_transmit</code> is another name for <code>power_0</code>.</li>
+<li>The radio stores icons by number. New icons are added at the end, so existing layouts keep working.</li>
+</ul>
+<h2 id="transmit-power-levels">Transmit power levels</h2>
+<p><code>tx_power</code> is one of seven levels. In a text it shows the words in the last column.</p>
+<div class="wide"><table>
+<thead>
+<tr>
+<th>Level</th>
+<th>In a condition</th>
+<th>As text</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0, transmit not permitted</td>
+<td><code>no_transmit</code></td>
+<td>No transmit</td>
+</tr>
+<tr>
+<td>1, zero power, for testing</td>
+<td><code>zero</code></td>
+<td>Zero</td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>very_low</code></td>
+<td>Very low</td>
+</tr>
+<tr>
+<td>3</td>
+<td><code>low</code></td>
+<td>Low</td>
+</tr>
+<tr>
+<td>4</td>
+<td><code>medium</code></td>
+<td>Medium</td>
+</tr>
+<tr>
+<td>5</td>
+<td><code>high</code></td>
+<td>High</td>
+</tr>
+<tr>
+<td>6</td>
+<td><code>very_high</code></td>
+<td>Very high</td>
+</tr>
+</tbody>
+</table></div>
+<p>The levels are in order, so <code>if (vfo.tx_power &gt;= high)</code> covers the top two.</p>
+<h2 id="text-width-and-scrolling">Text width and scrolling</h2>
+<p>A text can be given a <code>width</code>. It then owns that much of the screen, starting at <code>x</code>, and <code>align</code> works inside it. When the text changes, whatever the old one leaves behind is blanked.</p>
+<div class="wide"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>What happens to text that is too long</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>width: 220;</code></td>
+<td>Characters that don’t fit are dropped</td>
+</tr>
+<tr>
+<td><code>width: 220; scroll: on;</code></td>
+<td>It scrolls until all of it has been shown, then starts again</td>
+</tr>
+<tr>
+<td><code>width: 220; narrow: on;</code></td>
+<td>The characters are made narrower until it all fits</td>
+</tr>
+</tbody>
+</table></div>
+<p>The prototype drew “Coventry Repeater GB3CF” each way in a 220-pixel width. The second line is a short name aligned right. The three views show the bottom line scrolling.</p>
+<p><img loading="lazy" alt="A long name dropped, narrowed and scrolled inside the same width, at three moments" src="images/image-d335d52ffe65cb86.png" /></p>
+<ul>
+<li>Text only scrolls if it is too long. It waits 1.5 seconds at the start and the end.</li>
+<li><code>scroll: on</code> moves 3 characters a second, and <code>scroll: 6;</code> sets another speed, from 1 to 20.</li>
+<li>It moves one whole character at a time, because the text code doesn’t draw part of a character. Each move in the picture takes an estimated 5 ms. Smooth scrolling would need a change to the text code and much more drawing.</li>
+<li>If the text changes, scrolling starts from the beginning.</li>
+<li>Without a <code>width</code>, a text takes the room it needs, and <code>x</code> is its left edge, centre or right edge depending on <code>align</code>.</li>
+</ul>
+<h2 id="vfo-values-and-global-values">VFO values and global values</h2>
+<p>Every live value is one of two types, and its name shows which.</p>
+<div class="wide"><table>
+<thead>
+<tr>
+<th>Type</th>
+<th>How it is written</th>
+<th>Examples</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>VFO</td>
+<td>the VFO’s name in front</td>
+<td><code>a.rx_frequency</code>, <code>active.smeter</code></td>
+</tr>
+<tr>
+<td>Global</td>
+<td>no VFO in front</td>
+<td><code>voltage</code>, <code>time</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>The stored channel properties use the same names in layouts: <code>channel_number</code> (1 to 999), <code>channel_name</code>, <code>rx_frequency</code>, <code>tx_frequency</code>, <code>rx_tone</code>, <code>tx_tone</code>, <code>modulation</code>, <code>bandwidth</code>, <code>busy_lock</code>, <code>tx_power</code>, <code>reversed</code>, <code>scramble</code>, <code>pttid</code> and <code>pttid_type</code>. A VFO also has its group’s number and name, described under Group mode below.</p>
+<h2 id="frequencies-whole-or-in-parts">Frequencies, whole or in parts</h2>
+<p>A frequency can be shown as it is, cut to fewer decimal places, or in parts.</p>
+<div class="wide"><table>
+<thead>
+<tr>
+<th>Written as</th>
+<th>446.00625 MHz shows as</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>value: vfo.rx_frequency;</code></td>
+<td>446.00625</td>
+</tr>
+<tr>
+<td><code>value: vfo.rx_frequency; decimals: 3;</code></td>
+<td>446.006</td>
+</tr>
+<tr>
+<td><code>value: vfo.rx_frequency_part; from: 4; to: 5;</code></td>
+<td>25</td>
+</tr>
+<tr>
+<td><code>value: vfo.rx_frequency_part; from: 1; to: 3;</code></td>
+<td>006</td>
+</tr>
+<tr>
+<td><code>value: vfo.rx_frequency_part; from: 0; to: 0;</code></td>
+<td>446</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>from</code> and <code>to</code> count decimal places, with 0 for the MHz digits. <code>to</code> is 5 if left out. Digits are cut off and never rounded, so the parts always add up to the real frequency.</p>
+<p>A <code>row</code> puts texts side by side on one baseline, so small digits sit against large ones wherever the large ones end:</p>
+<pre><code>row {
+  x: 4;  y: 42;  width: 312;  align: center;  narrow: on;
+  text { font: freq; value: vfo.rx_frequency; decimals: 3; }
+  text { font: tail; value: vfo.rx_frequency_part; from: 4; to: 5; }
+}
+</code></pre>
+<p>Each text in a row has its own font and colour. The row is aligned as one piece. It can have a <code>width</code> too, and <code>narrow</code> helps if a frequency of 1000 MHz or more would be too wide. A row can’t scroll.</p>
+<p><img loading="lazy" alt="A frequency shown whole, to 3 decimals, as its last two digits, and as a row with large and small digits, for 446.00625 and 1296.01234 MHz" src="images/image-35b8eb5a54974e97.png" /></p>
+<h2 id="vfo-areas">VFO areas</h2>
+<p>A screen places up to three VFO areas, each with its own position, size and level of detail. Each area says which VFO it shows, and inside it <code>vfo</code> means that one.</p>
+<div class="wide"><table>
+<thead>
+<tr>
+<th>Bound to</th>
+<th>What the area shows</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>a</code>, <code>b</code>, <code>c</code></td>
+<td>Always that VFO, so it never moves</td>
+</tr>
+<tr>
+<td><code>active</code></td>
+<td>Whichever VFO is active</td>
+</tr>
+<tr>
+<td><code>inactive1</code>, <code>inactive2</code></td>
+<td>The other enabled VFOs, in A, B, C order</td>
+</tr>
+</tbody>
+</table></div>
+<p>The user can turn off VFOs they don’t want. An area with no VFO to show is blank, and its items are skipped until the VFO is turned on again.</p>
+<p>The A, B, C order and the blank area are suggestions still to be agreed.</p>
+<pre><code>view slim(vfo) {
+  text { x: 6;  font: line; color: GRAY; value: vfo.letter; }
+  text { x: 34; font: line; color: rxfreq_col(vfo); value: vfo.rx_frequency; decimals: 4; }
+}
+
+screen focus {
+  status;
+  area main(active)      { y: 28;  width: 320; height: 140; large(vfo); }
+  area second(inactive1) { y: 170; width: 320; height: 34;  slim(vfo); }
+  area third(inactive2)  { y: 205; width: 320; height: 34;  slim(vfo); }
+}
+</code></pre>
+<ul>
+<li>A <code>screen</code> is the layout for one mode.</li>
+<li>A <code>view</code> is a reusable block, used like a function: <code>slim(vfo);</code>. Positions inside it count from the area it is in.</li>
+<li>Elements can also go straight into an area, with no view.</li>
+</ul>
+<h2 id="choosing-what-to-show-with-if">Choosing what to show with if</h2>
+<p>An <code>if</code> picks between different elements depending on state. Here a VFO in channel or group mode shows the channel name large, and a VFO in frequency mode shows the frequency large:</p>
+<pre><code>view large(vfo) {
+  if (vfo.mode != frequency) {
+    text { x: 6; y: 27; width: 308; font: title; align: center; color: rxfreq_col(vfo);
+           value: vfo.channel_name; scroll: on; }
+    text { x: 160; y: 80; font: line; align: center;
+           value: &quot;Ch &quot; + vfo.channel_number + &quot;   &quot; + vfo.rx_frequency; }
+  } else {
+    row {
+      x: 4; y: 35; width: 312; align: center; narrow: on;
+      text { font: freq; color: rxfreq_col(vfo); value: vfo.rx_frequency; decimals: 3; }
+      text { font: tail; color: rxfreq_col(vfo); value: vfo.rx_frequency_part; from: 4; to: 5; }
+    }
+  }
+}
+</code></pre>
+<p>An <code>if</code> can also go around whole areas. Testing how many VFOs are on lets the remaining ones fill the screen:</p>
+<pre><code>if (vfo_count == 1) {
+  area main(active)     { y: 28;  width: 320; height: 212; full(vfo); }
+} else if (vfo_count == 2) {
+  area main(active)     { y: 28;  width: 320; height: 140; large(vfo); }
+  area other(inactive1) { y: 172; width: 320; height: 66;  half(vfo); }
+} else {
+  ...
+}
+</code></pre>
+<p>The prototype drew the pictures below, with made-up values. A and C are on channels and B is in frequency mode. The views are A active, B active, C turned off, and only B on.</p>
+<p><img loading="lazy" alt="The focus screen: channel name large when A is active, frequency large when B is active, then two VFOs and one VFO filling the space" src="images/image-0c043609bb718390.png" /></p>
+<ul>
+<li>Conditions can use <code>&amp;&amp;</code>, <code>||</code>, <code>!</code> and brackets, for example <code>vfo.mode == channel &amp;&amp; vfo.state != scanning</code>.</li>
+<li>An <code>if</code> can go inside another <code>if</code>.</li>
+</ul>
+<p>These fields are compared with words:</p>
+<div class="wide"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Words</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>mode</code></td>
+<td><code>frequency</code>, <code>channel</code>, <code>group</code></td>
+</tr>
+<tr>
+<td><code>state</code></td>
+<td><code>none</code>, <code>squelch_closed</code>, <code>squelch_open</code>, <code>scanning</code>, <code>scan_monitor</code>, <code>transmit</code></td>
+</tr>
+<tr>
+<td><code>modulation</code></td>
+<td><code>FM</code>, <code>AM</code>, <code>USB</code></td>
+</tr>
+<tr>
+<td><code>bandwidth</code></td>
+<td><code>wide</code>, <code>narrow</code></td>
+</tr>
+<tr>
+<td><code>rx_tone</code>, <code>tx_tone</code>, <code>heard_tone</code></td>
+<td><code>none</code></td>
+</tr>
+<tr>
+<td><code>busy_lock</code>, <code>reversed</code>, <code>scramble</code></td>
+<td><code>on</code>, <code>off</code>, or the name alone: <code>if (vfo.reversed)</code></td>
+</tr>
+<tr>
+<td><code>pttid</code></td>
+<td><code>none</code>, <code>bot</code>, <code>eot</code>, <code>both</code></td>
+</tr>
+<tr>
+<td><code>pttid_type</code></td>
+<td><code>DTMF</code>, <code>MDC1200</code></td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="group-mode">Group mode</h2>
+<p>A VFO can be in frequency, channel or group mode. In group mode it works only with the channels that belong to its selected group.</p>
+<pre><code>icon { x: 30; y: 2; font: label; color: SKY; value: vfo.mode; }
+if (vfo.mode == group) {
+  text { x: 54; y: 2; width: 180; font: label; color: SKY; value: vfo.group_name; scroll: on; }
+}
+</code></pre>
+<div class="wide"><table>
+<thead>
+<tr>
+<th>Value</th>
+<th>What it holds</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>vfo.group_name</code></td>
+<td>The group’s name, up to 64 characters</td>
+</tr>
+<tr>
+<td><code>vfo.group_number</code></td>
+<td>The group’s number</td>
+</tr>
+<tr>
+<td><code>vfo.channel_name</code>, <code>vfo.channel_number</code></td>
+<td>The channel selected in that group</td>
+</tr>
+</tbody>
+</table></div>
+<p><img loading="lazy" alt="A in group mode with the group icon and name on the top line, the channel name large and the channel number beside the frequency, with two VFOs on and with one" src="images/image-07e48d891569ca8f.png" /></p>
+<ul>
+<li><code>vfo.mode != frequency</code> covers channel and group mode together. An <code>if</code> that tests only for <code>channel</code> treats group mode like frequency mode.</li>
+<li>Outside group mode, the group values hold the last group that VFO used.</li>
+</ul>
+<h2 id="user-settings-and-the-layout-menu">User settings and the Layout menu</h2>
+<p>A layout can define its own settings. The radio lists them in a Layout menu, so someone can adjust a layout they downloaded without touching its code.</p>
+<pre><code>setting large_names { label: &quot;Large names&quot;; type: switch; default: on; }
+setting meter       { label: &quot;Signal meter&quot;; type: choice; values: bar, number, none; default: bar; }
+setting low_voltage { label: &quot;Low voltage alert&quot;; type: number;
+                      min: 9.0; max: 13.0; step: 0.1; default: 11.8; }
+setting main_col    { label: &quot;Main colour&quot;; type: color; default: AMBER; }
+</code></pre>
+<p>The rest of the layout uses them with <code>setting.</code> in front:</p>
+<pre><code>if (vfo.mode != frequency &amp;&amp; setting.large_names) { ... }
+if (setting.meter == bar) { ... }
+text { value: vfo.letter; color: setting.main_col; }
+</code></pre>
+<p>Below, the same screen with its default settings, a mock-up of the Layout menu after some changes, and the screen after those changes. The menu was built from the compiled data. Its last six lines are the signal meter settings described in the next section.</p>
+<p><img loading="lazy" alt="The focus screen with a large channel name and a solid signal meter, the Layout menu with the layout’s four settings and the six meter settings, and the screen with a large frequency, a segmented meter and a blue VFO letter" src="images/image-cdfe190977091426.png" /></p>
+<ul>
+<li><strong>Four types:</strong> on/off, a choice from a list, a number with limits, and a colour. Each has a name and a default.</li>
+<li><strong>Saved separately from the layout.</strong> Each choice is stored under its setting’s name, so updating a layout doesn’t lose it. This takes about 4 bytes a setting.</li>
+<li><strong>Changes show at once.</strong> A setting counts as a value, so only the items that use it are redrawn.</li>
+<li><strong>Radio settings are read-only.</strong> A layout can show or test them, for example <code>radio.squelch</code>, but can’t change them. A shared layout can’t alter how a radio behaves.</li>
+</ul>
+<h2 id="signal-meter-and-the-settings-in-every-layout">Signal meter and the settings in every layout</h2>
+<p>A <code>meter</code> is a bar made of segments, coloured as a gradient from its left edge to its right edge.</p>
+<pre><code>meter { x: 6; y: 6; width: 240; height: 14; value: vfo.signal_level; min: 0; max: 94; }
+</code></pre>
+<p>Its look comes from six settings that exist in every layout, so a layout doesn’t have to define them:</p>
+<div class="wide"><table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>What it sets</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>segment_width</code></td>
+<td>Width of a segment, 1 to 40 pixels</td>
+<td>3</td>
+</tr>
+<tr>
+<td><code>segment_gap</code></td>
+<td>Gap between segments, 0 to 20 pixels. 0 gives a solid bar</td>
+<td>0</td>
+</tr>
+<tr>
+<td><code>meter_unlit</code></td>
+<td>Colour of the unlit part</td>
+<td>Dark grey, <code>#20242C</code></td>
+</tr>
+<tr>
+<td><code>meter_left</code></td>
+<td>Colour at the left edge</td>
+<td>Green, <code>#00FF00</code></td>
+</tr>
+<tr>
+<td><code>meter_middle</code></td>
+<td>Colour in the middle</td>
+<td>Yellow, <code>#FFFF00</code></td>
+</tr>
+<tr>
+<td><code>meter_right</code></td>
+<td>Colour at the right edge</td>
+<td>Red, <code>#FF0000</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>A layout that wants another look sets its own defaults. Any it leaves out keep the ones above:</p>
+<pre><code>setting segment_width { default: 4; }
+setting segment_gap   { default: 2; }
+setting meter_left    { default: #0060FF; }
+</code></pre>
+<p>The prototype drew these four meters. The second and fourth are at S9 +20 dB, and the others at S9 +40 dB, which is full scale.</p>
+<p><img loading="lazy" alt="Four signal meters: solid with the default settings, 4-pixel segments with a 2-pixel gap, 10-pixel segments with a 3-pixel gap, and one with its own colours from blue through cyan to white" src="images/image-92e7d4d2533105ec.png" /></p>
+<ul>
+<li><strong>In the Layout menu.</strong> A layout with a meter lists the six settings after its own, so the user can change them too. A layout that doesn’t use them doesn’t list or store them.</li>
+<li><strong>One colour for each segment.</strong> The gradient belongs to the meter’s full width, so a segment keeps its colour whatever the signal is.</li>
+<li><strong>Only what changes is drawn.</strong> A new signal level redraws just the segments between the old level and the new one.</li>
+<li><strong>Three signal values.</strong> <code>signal_level</code> is for meters, <code>smeter</code> is for text such as <code>"S" + vfo.smeter</code>, and <code>dbm</code> is the strength in dBm. They are described under Signal strength below.</li>
+<li><strong>Using the values elsewhere.</strong> They work like any setting, for example <code>color: setting.meter_left;</code>.</li>
+<li><code>bar</code> is still there for a plain bar in one colour.</li>
+</ul>
+<h2 id="signal-strength">Signal strength</h2>
+<p>A VFO’s signal strength comes as three values, all from the same reading:</p>
+<div class="wide"><table>
+<thead>
+<tr>
+<th>Value</th>
+<th>What it holds</th>
+<th>At S9, 30 MHz and above</th>
+<th>At S9, below 30 MHz</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>vfo.dbm</code></td>
+<td>Strength in whole dBm, a negative number</td>
+<td>-93</td>
+<td>-73</td>
+</tr>
+<tr>
+<td><code>vfo.signal_level</code></td>
+<td>dB above S0</td>
+<td>54</td>
+<td>54</td>
+</tr>
+<tr>
+<td><code>vfo.smeter</code></td>
+<td>Whole S units, 0 to 9</td>
+<td>9</td>
+<td>9</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code>text { x: 314; y: 60; align: right; font: small; value: vfo.dbm + &quot; dBm&quot;;
+       color: vfo.dbm &lt; -110 ? GRAY : WHITE; }
+</code></pre>
+<ul>
+<li><strong>S0</strong> is -147 dBm from 30 MHz up and -127 dBm below it. Each S unit is 6 dB.</li>
+<li><strong>Use <code>signal_level</code> for meters.</strong> It reads the same for the same S unit on every band, and <code>dbm</code> doesn’t.</li>
+<li><strong>Negative numbers</strong> work in conditions and in number settings, so a layout can offer a setting such as “Weak signal below -110 dBm”.</li>
+<li><strong>In the radio,</strong> the firmware will correct its signal reading for each band before working out these values.</li>
+</ul>
+<h2 id="tone-monitor">Tone Monitor</h2>
+<p><code>vfo.heard_tone</code> is the CTCSS or DCS tone the Tone Monitor detects on the incoming signal. It is empty as text, and <code>none</code> in a condition, when no tone is heard or the Tone Monitor is off.</p>
+<pre><code>if (vfo.heard_tone != none) {
+  text { x: 314; font: label; align: right; color: SKY; value: vfo.heard_tone; }
+} else {
+  text { x: 314; font: label; align: right; color: GRAY; value: vfo.rx_tone; }
+}
+</code></pre>
+<ul>
+<li><strong>In the main radio sample,</strong> a tone being heard shows in blue at the top right of the VFO, in place of the VFO’s own receive tone in grey.</li>
+<li><strong>Written like the other tones:</strong> <code>88.5</code> for CTCSS, <code>D023</code> for DCS and <code>D023I</code> for inverted DCS.</li>
+</ul>
+<h2 id="tuning-step">Tuning step</h2>
+<p>Each VFO has its own tuning step, so there is no global step in the radio settings. <code>vfo.step</code> shows it in kHz, such as 12.5 or 8.33:</p>
+<pre><code>text { x: 6; y: 60; font: small; value: &quot;Step &quot; + vfo.step + &quot; kHz&quot;; }
+</code></pre>
+<p>Conditions use kHz too, for example <code>if (vfo.step &gt;= 12.5)</code>. In a condition the step can be compared with values up to 327 kHz.</p>
+<h2 id="colours-that-follow-radio-state">Colours that follow radio state</h2>
+<p>Users define their own colour functions in the layout, so no state colours are fixed in the firmware. A function is a list of states with a colour for each, and any item can use it by name.</p>
+<pre><code>color SKY = #40A0FF;
+
+color rxfreq_col(vfo) {
+  squelch_open:   GREEN;
+  squelch_closed: WHITE;
+  scanning:       SKY;
+  scan_monitor:   PURPLE;
+  default:        GRAY;
+}
+
+text { color: rxfreq_col(vfo); value: vfo.rx_frequency; }
+</code></pre>
+<p>For a simple test, a colour can also be chosen on the spot:</p>
+<pre><code>color: voltage &lt; setting.low_voltage ? RED : AMBER;
+</code></pre>
+<p><code>voltage</code> is the supply voltage, normally 13.8 V. The sample layouts turn it red below 11.8 V. A healthy vehicle battery sits at about 12 to 12.8 V with the engine off, so parking doesn’t set off the alert.</p>
+<ul>
+<li><strong>States don’t conflict.</strong> The firmware gives each VFO one state at a time, so squelch open and closed don’t apply while it is scanning. If two ever match, the first in the list is used.</li>
+<li><strong>Default covers any state not listed.</strong> In the sample, a VFO that isn’t in use has no state, so it shows grey.</li>
+<li><strong>The function is told which VFO to look at.</strong> One function then serves both VFOs, each with its own colour.</li>
+<li><strong>The item names its function</strong> wherever a fixed colour could go: text, background, bar or box.</li>
+</ul>
+<p>The prototype drew these states for the upper VFO: squelch closed, squelch open, scanning, and scan monitor, taken here to mean stopped on a signal. So far it supports colour functions on text, boxes and circles.</p>
+<p><img loading="lazy" alt="Two-VFO screen with the upper frequency in white, green, blue and purple, and the unused VFO in grey" src="images/image-1ca06ea91e605e43.png" /></p>
+<p>Font width and height map onto the firmware’s text code as size = height and aspect = width ÷ height. Height covers the full letter range including tails, so capitals are about two thirds of it.</p>
+<p>New states can be added at any time. Each gets a permanent number, so existing layouts keep working and their <code>default</code> colour covers a state they don’t know about.</p>
+<h2 id="redrawing-only-what-a-change-affects">Redrawing only what a change affects</h2>
+<p>The layout itself shows what each item depends on: the values in its text or bar, the state its colour function checks, and which VFO its area is bound to. The user never has to list these.</p>
+<ol>
+<li>The radio notes which values and states have changed since the last pass.</li>
+<li>It rechecks which areas and <code>if</code> branches are shown, and clears whatever is no longer shown.</li>
+<li>It visits only the items that are new or depend on something that changed.</li>
+<li>An item redraws only the part that looks different, such as the last digits of a frequency.</li>
+</ol>
+<p>Changing the active VFO is handled the same way: <code>active</code> and the <code>inactive</code> areas now point to other VFOs, so the values that differ count as changed.</p>
+<p>The prototype was tested with 5,000 rounds of random changes on each of four layouts, covering states, modes, names, the active VFO, VFOs turned on or off, user settings, and boxes and circles with text on them. After every round, the picture matched a full redraw exactly.</p>
+<h2 id="from-text-to-screen">From text to screen</h2>
+<ol>
+<li>The user edits the text in a web page, with a live preview like the pictures above.</li>
+<li>The page checks it and compiles it to compact data.</li>
+<li>The page sends the data to the radio over the USB COM port.</li>
+<li>The radio picks the screen for its current mode and draws it.</li>
+<li>While running, the radio compares each item with what it last drew, and redraws only what changed.</li>
+</ol>
+<p>Compiling off the radio keeps the firmware small and catches mistakes before they reach the radio. The original text can be stored beside the data, so a layout can be read back and edited. The firmware needs built-in layouts for any screen that is missing or damaged.</p>
+<p>Mistakes are reported with the line number, for example:</p>
+<ul>
+<li><code>line 14: "vfo.mode" cannot be "chanel"</code></li>
+<li><code>line 14: use "==" to compare</code></li>
+<li><code>line 22: expected ";" after "5"</code></li>
+<li><code>line 30: the text reaches 31 pixels below its area</code></li>
+</ul>
+<h2 id="size-and-speed">Size and speed</h2>
+<p>The two sample screens are 5,968 bytes of text and 2,737 bytes compiled, with their settings. The one with separate one, two and three VFO versions is 1,646 bytes. Ten screens that detailed would need about 16 KB, or four 4 KB flash sectors.</p>
+<p>The storage map sets aside room in the external SPI flash for 8 layouts of 16 KB each, plus a separate 8 KB block for each layout’s saved settings. The code to load and save them isn’t written yet.</p>
+<p>Redraw times below are estimates from pixel counts, not measured on the radio.</p>
+<div class="wide"><table>
+<thead>
+<tr>
+<th>Change on the focus screen</th>
+<th>Items redrawn</th>
+<th>Estimated time (ms)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Nothing changed</td>
+<td>0</td>
+<td>0</td>
+</tr>
+<tr>
+<td>Supply voltage reading</td>
+<td>1</td>
+<td>0.4</td>
+</tr>
+<tr>
+<td>Tuning one 12.5 kHz step, large frequency</td>
+<td>1</td>
+<td>5</td>
+</tr>
+<tr>
+<td>Scanning starts, name changes colour</td>
+<td>1</td>
+<td>6</td>
+</tr>
+<tr>
+<td>Squelch opens or closes</td>
+<td>3</td>
+<td>7</td>
+</tr>
+<tr>
+<td>Active VFO changes from A to B</td>
+<td>6</td>
+<td>29</td>
+</tr>
+<tr>
+<td>Frequency mode to channel, one VFO on</td>
+<td>3</td>
+<td>36</td>
+</tr>
+<tr>
+<td>Three VFOs to two</td>
+<td>10</td>
+<td>38</td>
+</tr>
+<tr>
+<td>Draw the whole screen</td>
+<td>18</td>
+<td>63</td>
+</tr>
+</tbody>
+</table></div>
+<p>The squelch check already runs while text is drawn. Large filled areas would need splitting so that it runs there too.</p>
+<p>Rules that keep this simple:</p>
+<ul>
+<li>Text and bars must not overlap each other. The compiler can check this.</li>
+<li>Text takes its background colour from the filled shape beneath it.</li>
+<li>The language only describes what is shown. It has no loops or calculations.</li>
+</ul>
+<h2 id="open-questions">Open questions</h2>
+<ul>
+<li>Which modes need their own screen?</li>
+<li>Should menus use the same language, or only take their colours and fonts from it?</li>
+<li>Which other items are needed: spectrum, lists?</li>
+<li>Should a number setting also be able to change sizes and positions, such as the height of the frequency?</li>
+</ul>
+</main>
+</div>
+<script>if (matchMedia('(max-width:820px)').matches) document.querySelector('nav details').open = false;</script>
+</body>
+</html>
