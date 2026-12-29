@@ -45,7 +45,7 @@ img{max-width:100%;height:auto;border-radius:4px}
 <p><a href="../index.html">All web tools</a><a href="../uidesigner/index.html">Layout designer</a></p>
 <h1>nicFW RM-08 layout language reference</h1>
 </header>
-<nav aria-label="Contents"><details open><summary>Contents</summary><ul><li><a href="#the-style-of-the-language">The style of the language</a></li><li><a href="#text-boxes-and-circles">Text, boxes and circles</a></li><li><a href="#icons">Icons</a></li><li><a href="#transmit-power-levels">Transmit power levels</a></li><li><a href="#text-width-and-scrolling">Text width and scrolling</a></li><li><a href="#vfo-values-and-global-values">VFO values and global values</a></li><li><a href="#frequencies-whole-or-in-parts">Frequencies, whole or in parts</a></li><li><a href="#vfo-areas">VFO areas</a></li><li><a href="#choosing-what-to-show-with-if">Choosing what to show with if</a></li><li><a href="#group-mode">Group mode</a></li><li><a href="#user-settings-and-the-layout-menu">User settings and the Layout menu</a></li><li><a href="#signal-meter-and-the-settings-in-every-layout">Signal meter and the settings in every layout</a></li><li><a href="#signal-strength">Signal strength</a></li><li><a href="#tone-monitor">Tone Monitor</a></li><li><a href="#tuning-step">Tuning step</a></li><li><a href="#colours-that-follow-radio-state">Colours that follow radio state</a></li><li><a href="#redrawing-only-what-a-change-affects">Redrawing only what a change affects</a></li><li><a href="#from-text-to-screen">From text to screen</a></li><li><a href="#size-and-speed">Size and speed</a></li><li><a href="#open-questions">Open questions</a></li></ul></details></nav>
+<nav aria-label="Contents"><details open><summary>Contents</summary><ul><li><a href="#the-style-of-the-language">The style of the language</a></li><li><a href="#text-boxes-and-circles">Text, boxes and circles</a></li><li><a href="#icons">Icons</a></li><li><a href="#transmit-power-levels">Transmit power levels</a></li><li><a href="#text-width-and-scrolling">Text width and scrolling</a></li><li><a href="#vfo-values-and-global-values">VFO values and global values</a></li><li><a href="#frequencies-whole-or-in-parts">Frequencies, whole or in parts</a></li><li><a href="#vfo-areas">VFO areas</a></li><li><a href="#choosing-what-to-show-with-if">Choosing what to show with if</a></li><li><a href="#group-mode">Group mode</a></li><li><a href="#user-settings-and-the-layout-menu">User settings and the Layout menu</a></li><li><a href="#signal-meter-and-the-settings-in-every-layout">Signal meter and the settings in every layout</a></li><li><a href="#signal-strength">Signal strength</a></li><li><a href="#several-meters-at-once">Several meters at once</a></li><li><a href="#tone-monitor">Tone Monitor</a></li><li><a href="#tuning-step">Tuning step</a></li><li><a href="#colours-that-follow-radio-state">Colours that follow radio state</a></li><li><a href="#redrawing-only-what-a-change-affects">Redrawing only what a change affects</a></li><li><a href="#from-text-to-screen">From text to screen</a></li><li><a href="#size-and-speed">Size and speed</a></li><li><a href="#open-questions">Open questions</a></li></ul></details></nav>
 <main>
 <p>Layouts are written in a language that reads like C. A web page or PC tool turns the text into compact data, and the radio draws from that data. Two sample screens with their settings come to 2,737 bytes.</p>
 <p>This is a draft. A PC prototype runs everything below using the real nicFW font and text code, and nothing has been added to the firmware yet.</p>
@@ -555,6 +555,34 @@ setting meter_left    { default: #0060FF; }
 <li><strong>Use <code>signal_level</code> for meters.</strong> It reads the same for the same S unit on every band, and <code>dbm</code> doesn’t.</li>
 <li><strong>Negative numbers</strong> work in conditions and in number settings, so a layout can offer a setting such as “Weak signal below -110 dBm”.</li>
 <li><strong>In the radio,</strong> the firmware will correct its signal reading for each band before working out these values.</li>
+</ul>
+<h2 id="several-meters-at-once">Several meters at once</h2>
+<p>A layout can have as many meters as fit. The value decides where each one gets its signal:</p>
+<div class="wide"><table>
+<thead>
+<tr>
+<th>Value</th>
+<th>What it shows</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>vfo.signal_level</code>, or a named VFO such as <code>b.signal_level</code></td>
+<td>The last signal that VFO saw. It stays while the receiver is on another VFO</td>
+</tr>
+<tr>
+<td><code>radio.signal_level</code></td>
+<td>What the receiver hears now, whichever VFO it is on</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code>meter { x: 40; y: 216; width: 162; height: 14; value: radio.signal_level; min: 0; max: 94; }
+text  { x: 314; y: 214; font: small; align: right; value: radio.dbm + &quot; dBm&quot;; }
+</code></pre>
+<p><code>radio.smeter</code> and <code>radio.dbm</code> work the same way.</p>
+<ul>
+<li><strong>Always visible.</strong> A meter shows the background level even with the squelch closed. To hide it then, put it in an <code>if</code>, such as <code>if (vfo.state == squelch_open) { ... }</code>.</li>
+<li><strong>Watching several VFOs.</strong> With a meter for each VFO, the user can compare them while the radio switches between them. The designer’s Multiwatch sample does this, with a meter for the receiver along the bottom.</li>
 </ul>
 <h2 id="tone-monitor">Tone Monitor</h2>
 <p><code>vfo.heard_tone</code> is the CTCSS or DCS tone the Tone Monitor detects on the incoming signal. It is empty as text, and <code>none</code> in a condition, when no tone is heard or the Tone Monitor is off.</p>

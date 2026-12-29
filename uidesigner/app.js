@@ -10,7 +10,7 @@ const floorDbm = hz => hz < 30e6 ? -127 : -147, minus = n => String(n).replace('
 const sUnit = db => Math.min(9, Math.floor(db / 6)), sText = db => `S${sUnit(db)}` + (db > 54 ? ` +${db - 54} dB` : '');
 const vfo = (name, hz, tone, state, level, mode, number, group) => ({ channel_name: name, rx_frequency: hz, tx_frequency: hz, rx_tone: tone, tx_tone: tone, heard_tone: 0, step: 1250, state, smeter: sUnit(level), signal_level: level, dbm: level + floorDbm(hz), mode,
   channel_number: number, modulation: 0, bandwidth: 0, tx_power: 5, busy_lock: 0, reversed: 0, scramble: 0, pttid: 0, pttid_type: 0, group_name: group, group_number: number });
-const freshRadio = () => ({ time: '21:47', voltage: 138, tx_time: 12, 'radio.squelch': 1, enabled: 'abc', active: 'a',
+const freshRadio = () => ({ time: '21:47', voltage: 138, tx_time: 12, 'radio.squelch': 1, enabled: 'abc', active: 'a', receiving: '',
   vfos: { a: vfo('Calling', 145500000, 885, 2, 42, 1, 1, 'Repeaters'), b: vfo('Repeater', 433125000, 0x8000 + 0o23, 1, 0, 0, 2, 'Group-02'), c: vfo('PMR 1', 446006250, 0, 1, 0, 1, 3, 'Group-03') } });
 
 /* Nothing is kept in the browser: the page always starts with the default layout, and layouts are saved and loaded as files.
@@ -50,6 +50,8 @@ function show() { const f = UI.fb; for (let i = 0; i < 76800; i++) pixels[i] = w
 
 function refresh() {                             // after any change of a value
   for (const v of VFOS) { const V = store.radio.vfos[v]; V.dbm = V.signal_level + floorDbm(V.rx_frequency); }
+  const R = store.radio, on = R.vfos[R.receiving && R.enabled.includes(R.receiving) ? R.receiving : R.active];      // the receiver is on one VFO at a time
+  for (const k of ['signal_level', 'smeter', 'dbm']) R['radio.' + k] = on[k];
   if ($('o-dbm')) $('o-dbm').textContent = minus(store.radio.vfos[editing].dbm);
   if (!screen) return;
   const full = screen.first, d = screen.draw(store.radio, now());
@@ -229,7 +231,7 @@ function vfoFields() {
     ${field('v-channel_number', 'Channel number', `<input id="v-channel_number" type="number" min="1" max="999" value="${V.channel_number}">`)}
     ${field('v-group_name', 'Group name', `<input id="v-group_name" type="text" maxlength="64" value="${esc(V.group_name)}" autocomplete="off">`, 'wide')}
     ${field('v-group_number', 'Group number', `<input id="v-group_number" type="number" min="1" max="255" value="${V.group_number}">`)}
-    ${field('v-signal_level', `Signal, <output id="o-signal">${sText(V.signal_level)}</output>, <output id="o-dbm">${minus(V.dbm)}</output> dBm`, `<input id="v-signal_level" type="range" min="0" max="94" value="${V.signal_level}">`)}
+    ${field('v-signal_level', `Last signal, <output id="o-signal">${sText(V.signal_level)}</output>, <output id="o-dbm">${minus(V.dbm)}</output> dBm`, `<input id="v-signal_level" type="range" min="0" max="94" value="${V.signal_level}">`)}
     ${field('v-rx_tone', 'Receive tone', `<input id="v-rx_tone" type="text" value="${UI.tone(V.rx_tone)}" placeholder="88.5 or D023" autocomplete="off">`)}${field('v-tx_tone', 'Transmit tone', `<input id="v-tx_tone" type="text" value="${UI.tone(V.tx_tone)}" placeholder="88.5 or D023" autocomplete="off">`)}${field('v-heard_tone', 'Tone heard', `<input id="v-heard_tone" type="text" value="${UI.tone(V.heard_tone)}" placeholder="None" autocomplete="off">`)}
     ${pick('modulation', V, 'Modulation')}${pick('bandwidth', V, 'Bandwidth')}${pick('tx_power', V, 'Transmit power')}
     ${pick('pttid', V, 'PTT ID')}${pick('pttid_type', V, 'PTT ID type')}${tick('busy_lock', V, 'Busy lock')}${tick('reversed', V, 'Reversed')}${tick('scramble', V, 'Scramble')}</div>`;
@@ -272,10 +274,11 @@ function globals() {
   $('globals').innerHTML = field('g-time', 'Time', `<input id="g-time" type="text" maxlength="20" value="${esc(R.time)}" autocomplete="off">`)
     + field('g-voltage', `Supply voltage, <output id="o-voltage">${(R.voltage / 10).toFixed(1)}</output> V`, `<input id="g-voltage" type="range" min="80" max="160" value="${R.voltage}">`)
     + field('g-tx_time', 'Transmit time, seconds', `<input id="g-tx_time" type="number" min="0" max="999" value="${R.tx_time}">`)
-    + field('g-squelch', 'Squelch level', `<input id="g-squelch" type="number" min="1" max="9" value="${R['radio.squelch']}">`);
+    + field('g-squelch', 'Squelch level', `<input id="g-squelch" type="number" min="1" max="9" value="${R['radio.squelch']}">`)
+    + field('g-receiving', 'Receiver is on', `<select id="g-receiving"><option value="">The active VFO</option>${VFOS.map(v => `<option value="${v}"${v === R.receiving ? ' selected' : ''}>VFO ${v.toUpperCase()}</option>`).join('')}</select>`);
 }
 $('globals').addEventListener('input', e => {
-  const k = e.target.id.slice(2), R = store.radio, v = k === 'time' ? e.target.value : k === 'tx_time' ? whole(e.target, 0, 999) : k === 'squelch' ? whole(e.target, 1, 9) : +e.target.value;
+  const k = e.target.id.slice(2), R = store.radio, v = k === 'time' || k === 'receiving' ? e.target.value : k === 'tx_time' ? whole(e.target, 0, 999) : k === 'squelch' ? whole(e.target, 1, 9) : +e.target.value;
   e.target.setAttribute('aria-invalid', Number.isNaN(v));
   if (Number.isNaN(v)) return;
   R[k === 'squelch' ? 'radio.squelch' : k] = v;
@@ -383,6 +386,7 @@ $('help').innerHTML = `<h2>Keys</h2>${table([['Ctrl+Space', 'List what can go at
   ['font name { }', code(UI.PROPS.font)], ['color NAME = #40A0FF;', 'A colour of your own'], ['color name(vfo) { }', 'A colour for each state, then <code>default</code>'], ['setting name { }', `${code(UI.PROPS.setting)}. The type is ${code(['switch', 'choice', 'number', 'color'])}`]])}
 <h2>Values</h2>${table([['VFO', 'After <code>vfo.</code>, <code>active.</code>, <code>a.</code> and so on: ' + code([...UI.FIELDS, 'rx_frequency_part', 'tx_frequency_part'])], ['Radio', code(UI.GLOBALS)], ['Your settings', '<code>setting.name</code>']])}
 <p><code>smeter</code> is whole S units, 0 to 9, for text. <code>signal_level</code> is dB above S0 for a <code>meter</code>: S9 is 54 and S9 +40 dB is 94. <code>dbm</code> is the strength in dBm: S9 is −93, or −73 below 30 MHz.</p>
+<p>After <code>vfo.</code> these are the last signal that VFO saw. After <code>radio.</code> they are what the receiver hears now, whichever VFO it is on. A layout can have as many meters as fit.</p>
 <p><code>heard_tone</code> is the tone the Tone Monitor detects, such as 88.5 or D023. It is <code>none</code> when no tone is heard or the Tone Monitor is off.</p>
 <p><code>step</code> is the VFO's tuning step in kHz, such as 12.5. Each VFO has its own.</p>
 <h2>Settings in every layout</h2>${table(Object.entries(UI.BUILTIN_SETTINGS).map(([k, S]) => [k, `${S.kind === 2 ? `${S.lo} to ${S.hi} pixels, ` : 'A colour, '}default <code>${S.default}</code>`]))}<p>They shape every <code>meter</code>. To change a default: <code>setting segment_gap { default: 1; }</code></p>

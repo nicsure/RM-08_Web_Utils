@@ -5,7 +5,7 @@ const UI = (() => {
 'use strict';
 
 /* ------------------------------------------------------------------ names known to the firmware */
-const GLOBALS = ['time', 'voltage', 'tx_time', 'vfo_count', 'radio.squelch'];
+const GLOBALS = ['time', 'voltage', 'tx_time', 'vfo_count', 'radio.squelch', 'radio.signal_level', 'radio.smeter', 'radio.dbm'];
 const FIELDS = ['state', 'letter', 'channel_name', 'rx_frequency', 'rx_tone', 'modulation', 'bandwidth', 'smeter',
   'channel_number', 'tx_power', 'mode', 'tx_frequency', 'tx_tone', 'busy_lock', 'reversed', 'scramble', 'pttid', 'pttid_type',
   'group_name', 'group_number', 'signal_level', 'dbm', 'heard_tone', 'step'];
@@ -501,6 +501,8 @@ const drawText = (x, y, t, st) => { use(st); put(t); C.draw(x, y); };
 
 /* ------------------------------------------------------------------ bytes to screen */
 /* R, the state of the radio: { time, voltage (in 0.1 V), tx_time, 'radio.squelch', enabled: 'abc', active: 'a',
+   'radio.signal_level', 'radio.smeter', 'radio.dbm': what the receiver hears now, whichever VFO it is on,
+  
    vfos: { a: { a value for each field } ... }, set: [the value of each layout setting] } */
 function who(R, r) {
   const on = [...'abc'].filter(v => R.enabled.includes(v));

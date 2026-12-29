@@ -209,6 +209,55 @@ screen main {
   area bottom(c) { y: 168; width: 320; height: 68; half(vfo); }
 }
 `,
+"Multiwatch": String.raw`// A meter for each VFO, and one for the receiver
+
+color NAVY  = #001848;
+color AMBER = #FFB000;
+color SKY   = #40A0FF;
+
+// Colours by the state of a VFO
+color rxfreq_col(vfo) {
+  squelch_open:   GREEN;
+  squelch_closed: WHITE;
+  scanning:       SKY;
+  scan_monitor:   PURPLE;
+  transmit:       RED;
+  default:        GRAY;
+}
+
+font small { height: 18; weight: 1.5; }
+font label { height: 20; width: 18; weight: 2; }
+font line  { height: 28; width: 25.2; weight: 3; }
+
+// vfo.signal_level is the last signal this VFO saw. It stays while the receiver is on another VFO
+view watched(vfo) {
+  text { x: 6; font: line; color: AMBER; value: vfo.letter; }
+  if (vfo.mode != frequency) {
+    text { x: 34; font: line; color: rxfreq_col(vfo); value: vfo.channel_name; width: 280; }
+  } else {
+    text { x: 34; font: line; color: rxfreq_col(vfo); value: vfo.rx_frequency; }
+  }
+  meter { x: 34; y: 37; width: 236; height: 12; value: vfo.signal_level; min: 0; max: 94; }
+  text  { x: 314; y: 32; font: label; align: right; color: GRAY; value: "S" + vfo.smeter; }
+}
+
+screen main {
+  box  { width: 320; height: 25; fill: active.state == transmit ? RED : NAVY; }
+  text { x: 6;   y: 2; font: small; value: active.modulation + " " + active.bandwidth; }
+  text { x: 160; y: 2; font: small; align: center; value: time; }
+  text { x: 314; y: 2; font: small; align: right; color: AMBER; value: voltage + "V"; }
+
+  area top(a)    { y: 29;  width: 320; height: 56; watched(vfo); }
+  area middle(b) { y: 87;  width: 320; height: 56; watched(vfo); }
+  area bottom(c) { y: 145; width: 320; height: 56; watched(vfo); }
+
+  // radio.signal_level is what the receiver hears now, whichever VFO it is on
+  box   { y: 205; width: 320; height: 1; fill: GRAY; }
+  text  { x: 6;   y: 213; font: label; color: SKY; value: "RX"; }
+  meter { x: 40;  y: 216; width: 162; height: 14; value: radio.signal_level; min: 0; max: 94; }
+  text  { x: 314; y: 214; font: small; align: right; value: radio.dbm + " dBm"; }
+}
+`,
 "Shapes": String.raw`// Boxes, circles and literal text
 
 color PANEL = #20242C;

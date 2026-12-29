@@ -349,6 +349,25 @@ text { x: 314; y: 60; align: right; font: small; value: vfo.dbm + " dBm";
 - **Negative numbers** work in conditions and in number settings, so a layout can offer a setting such as “Weak signal below -110 dBm”.
 - **In the radio,** the firmware will correct its signal reading for each band before working out these values.
 
+## Several meters at once
+
+A layout can have as many meters as fit. The value decides where each one gets its signal:
+
+| Value | What it shows |
+| --- | --- |
+| `vfo.signal_level`, or a named VFO such as `b.signal_level` | The last signal that VFO saw. It stays while the receiver is on another VFO |
+| `radio.signal_level` | What the receiver hears now, whichever VFO it is on |
+
+```
+meter { x: 40; y: 216; width: 162; height: 14; value: radio.signal_level; min: 0; max: 94; }
+text  { x: 314; y: 214; font: small; align: right; value: radio.dbm + " dBm"; }
+```
+
+`radio.smeter` and `radio.dbm` work the same way.
+
+- **Always visible.** A meter shows the background level even with the squelch closed. To hide it then, put it in an `if`, such as `if (vfo.state == squelch_open) { ... }`.
+- **Watching several VFOs.** With a meter for each VFO, the user can compare them while the radio switches between them. The designer’s Multiwatch sample does this, with a meter for the receiver along the bottom.
+
 ## Tone Monitor
 
 `vfo.heard_tone` is the CTCSS or DCS tone the Tone Monitor detects on the incoming signal. It is empty as text, and `none` in a condition, when no tone is heard or the Tone Monitor is off.
