@@ -2,7 +2,7 @@
 'use strict';
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-const KEY = 'nicfw-designer', VFOS = ['a', 'b', 'c'];
+const VFOS = ['a', 'b', 'c'];
 
 /* ------------------------------------------------------------------ the pretend radio */
 // S0 is -147 dBm from 30 MHz up and -127 dBm below it, and an S unit is 6 dB
@@ -13,20 +13,20 @@ const vfo = (name, hz, tone, state, level, mode, number, group) => ({ channel_na
 const freshRadio = () => ({ time: '21:47', voltage: 138, tx_time: 12, 'radio.squelch': 1, enabled: 'abc', active: 'a',
   vfos: { a: vfo('Calling', 145500000, 885, 2, 42, 1, 1, 'Repeaters'), b: vfo('Repeater', 433125000, 0x8000 + 0o23, 1, 0, 0, 2, 'Group-02'), c: vfo('PMR 1', 446006250, 0, 1, 0, 1, 3, 'Group-03') } });
 
-let store = { v: 1, layouts: { 'My main radio': SAMPLES['Main radio'] }, current: 'My main radio', radio: freshRadio(), sets: {} };
-let editing = 'a', built = null, screen = null, index = 0, saved = true, startTime = performance.now();
+/* Nothing is kept in the browser: the page always starts with the default layout, and layouts are saved and loaded as files.
+   layouts holds the ones open now, and kept is the text of each as it was last saved, loaded or started */
+const FIRST = 'Main radio';
+let store = { v: 2, layouts: { [FIRST]: SAMPLES[FIRST] }, kept: { [FIRST]: SAMPLES[FIRST] }, current: FIRST, radio: freshRadio(), sets: {} };
+let editing = 'a', built = null, screen = null, index = 0, startTime = performance.now();
 const now = () => performance.now() - startTime;
-const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); saved = true; } catch { saved = false; } };
+const unsaved = name => store.layouts[name] !== store.kept[name];
+addEventListener('beforeunload', e => { if (Object.keys(store.layouts).some(unsaved)) e.preventDefault(); });      // the browser asks before changes are lost
 
-/* Earlier samples that were stored and never edited are replaced by the present ones. By a number made from their text */
-const EARLIER = { '-1304418498': 'Main radio', '-1039812274': 'Three fixed VFOs', '-763440375': 'Main radio', '-1386814313': 'Three fixed VFOs', '-1546053715': 'Main radio', '1803348137': 'Three fixed VFOs', '-1869578137': 'Main radio', '-943861873': 'Main radio', '654121295': 'Three fixed VFOs', '-559366140': 'Main radio' };
-const mark = s => { let n = 0; for (const c of s) n = (n * 31 + c.charCodeAt(0)) | 0; return n; };
-
-/* What was stored, checked field by field so that an old or damaged copy still loads */
+/* What was open, when the online page is replaced by a newer version while someone is using it. Checked field by field */
 function adopt(d) {
   if (!d || typeof d !== 'object') return;
   const own = d.layouts && Object.entries(d.layouts).filter(([, s]) => typeof s === 'string');
-  if (own && own.length) { store.layouts = Object.fromEntries(own.map(([k, t]) => [k, SAMPLES[EARLIER[mark(t)]] || t])); store.current = d.current in store.layouts ? d.current : own[0][0]; }
+  if (own && own.length) { store.layouts = Object.fromEntries(own); store.kept = d.kept && typeof d.kept === 'object' ? d.kept : {}; store.current = d.current in store.layouts ? d.current : own[0][0]; }
   if (d.sets && typeof d.sets === 'object') store.sets = d.sets;
   const R = store.radio, Q = d.radio || {};
   for (const k in R) if (k !== 'vfos' && typeof Q[k] === typeof R[k]) R[k] = Q[k];
@@ -147,7 +147,7 @@ function hint(cm) {
 editor.on('inputRead', (cm, c) => { if (!cm.state.completionActive && c.origin === '+input' && /[\w.]$/.test(c.text[0]) && !/string|comment/.test(cm.getTokenTypeAt(cm.getCursor()) || '')) cm.showHint({ hint, completeSingle: false }); });
 
 let wrong = null, timer;
-editor.on('change', (cm, c) => { if (c.origin === 'setValue') return; store.layouts[store.current] = cm.getValue(); clearTimeout(timer); timer = setTimeout(() => { persist(); build(); }, 120); });
+editor.on('change', (cm, c) => { if (c.origin === 'setValue') return; store.layouts[store.current] = cm.getValue(); clearTimeout(timer); timer = setTimeout(build, 120); });
 editor.on('cursorActivity', marks); editor.on('focus', marks); editor.on('blur', marks);
 
 function build() {
@@ -167,7 +167,7 @@ function build() {
   index = Math.max(0, b.screens.indexOf(wanted));
   $('view').classList.remove('stale'); $('stale').hidden = true;
   $('message').className = '';
-  $('message').textContent = `No mistakes. Compiled size ${b.bytes.length.toLocaleString('en-GB')} bytes of 16,384.${saved ? ' Saved in this browser.' : ' This browser is not saving: use Copy or Download to keep it.'}`;
+  $('message').textContent = `No mistakes. Compiled size ${b.bytes.length.toLocaleString('en-GB')} bytes of 16,384.${unsaved(store.current) ? ' Changes not saved.' : ''}`;
   if (b.bytes.length > 16384) { $('message').className = 'bad'; $('message').textContent = `The compiled layout is ${b.bytes.length.toLocaleString('en-GB')} bytes, more than the 16,384 set aside for it.`; }
   $('screens').hidden = b.screens.length < 2;
   $('screens').innerHTML = b.screens.map((s, i) => `<button data-screen="${i}" aria-pressed="${i === index}">${esc(s)}</button>`).join('');
@@ -185,7 +185,7 @@ const fits = (S, v) => S.kind === 3 ? v === S.default || screen.pal.includes(v) 
 $('screens').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; index = +b.dataset.screen; wanted = built.screens[index]; for (const q of $('screens').children) q.setAttribute('aria-pressed', q === b); load(); });
 
 /* ------------------------------------------------------------------ controls */
-const changed = () => { persist(); refresh(); };
+const changed = () => refresh();
 const setter = new Map();                         // control id -> function called with its value
 const opts = (list, v) => list.map((t, i) => `<option value="${i}"${i === v ? ' selected' : ''}>${esc(t)}</option>`).join('');
 const field = (id, label, inner, c = '') => `<label class="f ${c}" for="${id}"><span class="l">${label}</span>${inner}</label>`;
@@ -319,7 +319,7 @@ function openLayout(name) {
   editor.setValue(store.layouts[name]); editor.clearHistory();
   screen = null; built = null; $('marks').innerHTML = ''; $('cost').textContent = '';
   ctx.clearRect(0, 0, 320, 240);
-  persist(); build();
+  build();
 }
 const unused = name => { let n = name.trim() || 'Layout', i = 2; while (n in store.layouts) n = `${name.trim()} ${i++}`; return n; };
 const panel = id => { for (const [b, p] of [['new', 'newbox'], ['rename', 'renamebox']]) { const on = p === id && $(p).hidden; $(p).hidden = !on; $(b).setAttribute('aria-expanded', on); if (on) $(p).querySelector('input').select(); } };
@@ -328,7 +328,7 @@ $('layout').addEventListener('change', e => openLayout(e.target.value));
 $('new').addEventListener('click', () => { $('newname').value = unused('My layout'); panel('newbox'); });
 $('rename').addEventListener('click', () => { $('rename-to').value = store.current; panel('renamebox'); });
 document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => panel('')));
-$('newbox').addEventListener('submit', e => { e.preventDefault(); const n = unused($('newname').value); store.layouts[n] = SAMPLES[$('template').value] || editor.getValue(); panel(''); openLayout(n); });
+$('newbox').addEventListener('submit', e => { e.preventDefault(); const n = unused($('newname').value); const t = SAMPLES[$('template').value]; store.layouts[n] = t || editor.getValue(); if (t) store.kept[n] = t; panel(''); openLayout(n); });
 $('renamebox').addEventListener('submit', e => {
   e.preventDefault();
   const old = store.current, to = $('rename-to').value.trim();
@@ -336,30 +336,36 @@ $('renamebox').addEventListener('submit', e => {
   if (!to || to === old) return;
   const n = unused(to);
   store.layouts = Object.fromEntries(Object.entries(store.layouts).map(([k, v]) => [k === old ? n : k, v]));
+  store.kept[n] = store.kept[old]; delete store.kept[old];
   if (store.sets[old]) { store.sets[n] = store.sets[old]; delete store.sets[old]; }
-  store.current = n; persist();
+  store.current = n;
   $('layout').innerHTML = Object.keys(store.layouts).map(k => `<option${k === n ? ' selected' : ''}>${esc(k)}</option>`).join('');
 });
 $('delete').addEventListener('click', () => {
-  const name = store.current, src = store.layouts[name], set = store.sets[name];
-  delete store.layouts[name]; delete store.sets[name];
-  if (!Object.keys(store.layouts).length) store.layouts['My main radio'] = SAMPLES['Main radio'];
+  const name = store.current, src = store.layouts[name], kept = store.kept[name], set = store.sets[name];
+  delete store.layouts[name]; delete store.kept[name]; delete store.sets[name];
+  if (!Object.keys(store.layouts).length) store.layouts[FIRST] = store.kept[FIRST] = SAMPLES[FIRST];
   openLayout(Object.keys(store.layouts)[0]);
-  toast(`Deleted "${name}".`, () => { const n = unused(name); store.layouts[n] = src; if (set) store.sets[n] = set; openLayout(n); });
+  toast(`Closed "${name}".`, () => { const n = unused(name); store.layouts[n] = src; store.kept[n] = kept; if (set) store.sets[n] = set; openLayout(n); });
 });
 $('open').addEventListener('click', () => $('file').click());
-async function take(file) { if (!file) return; const text = (await file.text()).replace(/\r\n?/g, '\n'); const n = unused(file.name.replace(/\.\w+$/, '')); store.layouts[n] = text; openLayout(n); }
+async function take(file) { if (!file) return; const text = (await file.text()).replace(/\r\n?/g, '\n'); const n = unused(file.name.replace(/\.\w+$/, '')); store.layouts[n] = store.kept[n] = text; openLayout(n); }
 $('file').addEventListener('change', async e => { await take(e.target.files[0]); e.target.value = ''; });
 document.addEventListener('dragover', e => { if ([...e.dataTransfer.types].includes('Files')) e.preventDefault(); });
 document.addEventListener('drop', e => { if (e.dataTransfer.files.length) { e.preventDefault(); e.stopPropagation(); take(e.dataTransfer.files[0]); } }, true);
 $('copy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(editor.getValue()); toast('Copied the layout.'); } catch { goTo(1); editor.execCommand('selectAll'); toast('Press Ctrl+C to copy the selected text.'); } });
 const fileName = () => (store.current.replace(/[^\w\- ]+/g, '').trim() || 'layout') + '.ui';
 let downloads = null;
-$('download').addEventListener('click', async () => {
-  const data = new Blob([editor.getValue()], { type: 'text/plain' });
-  if (downloads) { try { await downloads.save({ filename: fileName(), data }); } catch { toast('The file was not saved.'); } return; }
-  const a = document.createElement('a'); a.href = URL.createObjectURL(data); a.download = fileName(); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-});
+async function save() {
+  const name = store.current, text = editor.getValue(), data = new Blob([text], { type: 'text/plain' });
+  store.layouts[name] = text;
+  if (downloads) { try { await downloads.save({ filename: fileName(), data }); } catch { toast('The file was not saved.'); return; } }
+  else { const a = document.createElement('a'); a.href = URL.createObjectURL(data); a.download = fileName(); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
+  if (name in store.layouts) store.kept[name] = text;
+  if (built) build();
+}
+$('download').addEventListener('click', save);
+document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 's') { e.preventDefault(); if (!$('download').hidden) save(); } });
 if (window.claude && claude.use) claude.use('downloads').then(d => { downloads = d; $('download').hidden = !d; }, () => {});
 else $('download').hidden = false;
 
@@ -371,7 +377,7 @@ across.addEventListener('change', settle);
 
 const code = list => list.map(s => `<code>${esc(s)}</code>`).join(', ');
 const table = rows => `<table>${rows.map(([a, b]) => `<tr><th scope="row"><code>${a}</code></th><td>${b}</td></tr>`).join('')}</table>`;
-$('help').innerHTML = `<h2>Keys</h2>${table([['Ctrl+Space', 'List what can go at the cursor'], ['Ctrl+Z', 'Undo'], ['Ctrl+F', 'Search'], ['Ctrl+/', 'Turn lines into comments and back']])}
+$('help').innerHTML = `<h2>Keys</h2>${table([['Ctrl+Space', 'List what can go at the cursor'], ['Ctrl+Z', 'Undo'], ['Ctrl+F', 'Search'], ['Ctrl+S', 'Save the layout as a file'], ['Ctrl+/', 'Turn lines into comments and back']])}
 <h2>Elements and their properties</h2>${table(['text', 'icon', 'row', 'box', 'circle', 'bar', 'meter', 'area'].map(k => [k, code(UI.PROPS[k])]))}
 <h2>Parts of a layout</h2>${table([['screen main { }', 'What is shown in one mode'], ['area top(active) { }', `Part of the screen for one VFO: ${code(roles)}`], ['view name(vfo) { }', 'A block to use again: <code>name(vfo) { y: 20; }</code>'], ['if (…) { } else { }', 'Tests with <code>==</code> <code>!=</code> <code>&lt;</code> <code>&gt;</code> <code>&amp;&amp;</code> <code>||</code> <code>!</code>'],
   ['font name { }', code(UI.PROPS.font)], ['color NAME = #40A0FF;', 'A colour of your own'], ['color name(vfo) { }', 'A colour for each state, then <code>default</code>'], ['setting name { }', `${code(UI.PROPS.setting)}. The type is ${code(['switch', 'choice', 'number', 'color'])}`]])}
@@ -388,7 +394,6 @@ $('help').innerHTML = `<h2>Keys</h2>${table([['Ctrl+Space', 'List what can go at
 UI.start(DRAWING);
 const hot = window.claude && claude.hot;
 const boot = d => {
-  try { adopt(JSON.parse(localStorage.getItem(KEY))); } catch { saved = false; }
   if (d && d.layouts) adopt(d);
   controls(); settle(); openLayout(store.current);
   if (hot && hot.snapshot) hot.snapshot(() => store);
