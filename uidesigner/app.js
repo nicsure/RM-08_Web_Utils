@@ -136,7 +136,7 @@ function hint(cm) {
     list = own ? own[1].split(',').map(s => s.trim()) : E || values();
   } else if (kind === 'color') list = prop ? colors : [...UI.STATES, 'default'].map(s => s + ': ');
   else if (kind === 'icon' && prop && prop[1] === 'value') list = [...UI.ICONS, ...who.flatMap(r => Object.keys(UI.ICON_OF).map(f => `${r}.${f}`))];
-  else if (prop) list = ({ align: ['left', 'center', 'right'], narrow: ['on', 'off'], scroll: ['on', 'off'], type: ['switch', 'choice', 'number', 'color'], font: fonts, value: values(), color: paint(), fill: paint(), outline: paint(), background: paint() })[prop[1]] || [];
+  else if (prop) list = ({ graduation: ['0.5, 0.5, 0.5, 1.0', '0.2 to 1.0'], align: ['left', 'center', 'right'], narrow: ['on', 'off'], scroll: ['on', 'off'], type: ['switch', 'choice', 'number', 'color'], font: fonts, value: values(), color: paint(), fill: paint(), outline: paint(), background: paint() })[prop[1]] || [];
   else if (!stack.length) list = /^\s*$/.test(tail) ? ['color ', 'font ', 'setting ', 'view ', 'screen '] : [];
   else {
     const props = (kinds.length > 1 || kind === 'font' || kind === 'setting') && UI.PROPS[kind] || [];
@@ -391,6 +391,7 @@ $('help').innerHTML = `<h2>Keys</h2>${table([['Ctrl+Space', 'List what can go at
 <h2>Values</h2>${table([['VFO', 'After <code>vfo.</code>, <code>active.</code>, <code>a.</code> and so on: ' + code([...UI.FIELDS, 'rx_frequency_part', 'tx_frequency_part'])], ['Radio', code(UI.GLOBALS)], ['Your settings', '<code>setting.name</code>']])}
 <p><code>smeter</code> is whole S units, 0 to 9, for text. <code>signal_level</code> is dB above S0 for a <code>meter</code>: S9 is 54 and S9 +40 dB is 94. <code>dbm</code> is the strength in dBm: S9 is −93, or −73 below 30 MHz.</p>
 <p>After <code>vfo.</code> these are the last signal that VFO saw. After <code>radio.</code> they are what the receiver hears now, whichever VFO it is on. A layout can have as many meters as fit.</p>
+<p><code>graduation</code> gives the segments of a <code>meter</code> different heights, from 0 to 1, where 1 is the full height. <code>graduation: 0.5, 0.5, 0.5, 1.0;</code> repeats these heights along the meter. <code>graduation: 0.2 to 1.0;</code> goes evenly from the first segment to the last.</p>
 <p><code>heard_tone</code> is the tone the Tone Monitor detects, such as 88.5 or D023. It is <code>none</code> when no tone is heard or the Tone Monitor is off.</p>
 <p><code>step</code> is the VFO's tuning step in kHz, such as 12.5. Each VFO has its own.</p>
 <p><code>scramble</code> shows the scrambler frequency in Hz, or Off. Compare it with <code>on</code>, <code>off</code> or a frequency such as 3300. <code>pttid_code</code> shows four hex digits and cannot be compared.</p>

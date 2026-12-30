@@ -49,7 +49,7 @@ const PROPS = {
   circle: ['x', 'y', 'radius', 'fill', 'outline', 'line_width'],
   line: ['x', 'y', 'x2', 'y2', 'line_width', 'color'],
   bar: ['x', 'y', 'width', 'height', 'color', 'background', 'value', 'min', 'max'],
-  meter: ['x', 'y', 'width', 'height', 'value', 'min', 'max'],
+  meter: ['x', 'y', 'width', 'height', 'value', 'min', 'max', 'graduation'],
   area: ['x', 'y', 'width', 'height'], view: ['x', 'y'],
   font: ['height', 'width', 'weight'], setting: ['label', 'type', 'default', 'values', 'min', 'max', 'step'] };
 
@@ -347,6 +347,23 @@ function compile(src) {
     return [w, mode];
   };
   const xy = (b, n, ...more) => [...['x', 'y'].map(k => int(prop(b, k, ['0']), k, n)), ...more.map(k => int(need(b, k, 'this', n), k, n))];
+  /* the heights of a meter's segments, in hundredths of its height -> [how many, height, ...] repeated along the meter, or [255, first, last] */
+  const graduation = (tk, n) => {
+    if (tk[0] === '(' && tk[tk.length - 1] === ')') tk = tk.slice(1, -1);
+    const wrong = () => fail(n, '"graduation" is a list such as 0.5, 0.5, 0.5, 1.0 or a range such as 0.2 to 1.0');
+    const ramp = tk.includes('to'), out = [];
+    if (tk.length % 2 === 0) wrong();
+    tk.forEach((t, i) => {
+      if (i % 2) { if (t !== (ramp ? 'to' : ',')) wrong(); return; }
+      if (!/^\d+(\.\d+)?$/.test(t)) wrong();
+      if (parseFloat(t) > 1) fail(n, 'a height in "graduation" is 0 to 1, where 1 is the full height of the meter');
+      out.push(round(parseFloat(t) * 100));
+    });
+    if (ramp && out.length !== 2) wrong();
+    if (out.length > 32) fail(n, '"graduation" can list at most 32 heights');
+    if (!out.some(v => v)) fail(n, '"graduation" needs a height above 0');
+    return [ramp ? 255 : out.length, ...out];
+  };
   const align = (b, n) => { const i = ['left', 'center', 'right'].indexOf(prop(b, 'align', ['left'])[0]); return i < 0 ? fail(n, '"align" is left, center or right') : i; };
   const inside = (x, y, w, h, what, n) => { if (w < 1 || h < 1 || x < 0 || y < 0 || x + w > 320 || y + h > 240) fail(n, `the ${what} is partly off the screen`); };
 
@@ -444,6 +461,7 @@ function compile(src) {
         inside(ox + x, oy + y, w, h, 'meter', n);
         if (lo >= hi) fail(n, '"min" must be smaller than "max"');
         rec = pack(n, 'hBhBBhhB', ox + x, oy + y, w, h, vid(one(need(q, 'value', 'a meter', n), 'value', n), vfo, n), lo, hi, names.indexOf('segment_width'));
+        rec.push(...(q.props.has('graduation') ? graduation(q.props.get('graduation').v, q.props.get('graduation').line) : [0]));
       } else if (d.kind === 'line') {
         allowed(q, PROPS.line, 'a line');
         const [x, y, x2, y2] = xy(q, n, 'x2', 'y2'), lw = int(prop(q, 'line_width', ['1']), 'line_width', n);
@@ -601,7 +619,8 @@ class Screen {
         it.box = [Math.min(x1, x2) - m, Math.min(y1, y2) - m, Math.abs(x2 - x1) + 2 * m + 1, Math.abs(y2 - y1) + 2 * m + 1];
       } else if (it.k === 6) {
         it.box = [this.i16(q), b[q + 2], this.i16(q + 3), b[q + 5]]; it.value = b[q + 6]; it.lo = this.i16(q + 7); it.hi = this.i16(q + 9); it.set = b[q + 11];
-        it.deps.add(it.value); cols = []; q += 12;
+        it.deps.add(it.value); cols = [];
+        const g = b[q + 12], more = g === 255 ? 2 : g; it.ramp = g === 255; it.high = b.slice(q + 13, q + 13 + more); q += 13 + more;
         for (let i = 0; i < 6; i++) it.deps.add(7 << 5 | it.set + i);
       } else {
         it.box = [this.i16(q), b[q + 2], this.i16(q + 3), b[q + 5]]; it.value = b[q + 6]; it.lo = this.i16(q + 7); it.hi = this.i16(q + 9); it.col = b[q + 11]; it.back = b[q + 12];
@@ -753,6 +772,13 @@ class Screen {
     else this.fill(x + n, y, o[0] - n, h, bk);
     it.last = [n, f, bk];
   }
+  /* The height of segment i of n in pixels. They all stand on the meter's bottom edge */
+  tall(it, i, n) {
+    const h = it.box[3], g = it.high;
+    if (!g.length) return h;
+    const steps = it.ramp && n > 1 ? n - 1 : 1, v = !it.ramp ? g[i % g.length] : n > 1 ? g[0] * (steps - i) + g[1] * i : g[1];      // hundredths of the height, times steps
+    return v ? Math.max(1, Math.floor((2 * h * v + 100 * steps) / (200 * steps))) : 0;
+  }
   /* A signal meter: segments of one colour each, lit from the left, in a gradient of three colours over the whole width */
   meter(it, R) {
     const [x, y, w, h] = it.box, [sw, gap, unlit, left, middle, right] = R.set.slice(it.set, it.set + 6), back = this.under(it, x, y), o = it.last;
@@ -760,7 +786,11 @@ class Screen {
     const lit = Math.max(0, Math.min(n, Math.floor((v - it.lo) * n / (it.hi - it.lo)))), look = [seg, gap, unlit, left, middle, right, back].join();
     const color = i => i >= lit ? unlit : 2 * i <= n - 1 ? blend(left, middle, 2 * i, n - 1) : blend(middle, right, 2 * i - (n - 1), n - 1);
     const all = !o || o.look !== look, from = all ? 0 : Math.min(lit, o.lit), to = all ? n : Math.max(lit, o.lit);
-    for (let i = from; i < to; i++) this.fill(x + i * pitch, y, seg, h, color(i));
+    for (let i = from; i < to; i++) {
+      const t = this.tall(it, i, n);
+      if (all) this.fill(x + i * pitch, y, seg, h - t, back);
+      this.fill(x + i * pitch, y + h - t, seg, t, color(i));
+    }
     if (all) {                                  // the gaps, and what is left over at the right
       if (gap) for (let i = 0; i < n - 1; i++) this.fill(x + i * pitch + seg, y, gap, h, back);
       const end = n * pitch - gap;

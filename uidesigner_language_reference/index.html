@@ -45,7 +45,7 @@ img{max-width:100%;height:auto;border-radius:4px}
 <p><a href="../index.html">All web tools</a><a href="../uidesigner/index.html">Layout designer</a></p>
 <h1>nicFW RM-08 layout language reference</h1>
 </header>
-<nav aria-label="Contents"><details open><summary>Contents</summary><ul><li><a href="#the-style-of-the-language">The style of the language</a></li><li><a href="#text-boxes-circles-and-lines">Text, boxes, circles and lines</a></li><li><a href="#icons">Icons</a></li><li><a href="#transmit-power-levels">Transmit power levels</a></li><li><a href="#text-width-and-scrolling">Text width and scrolling</a></li><li><a href="#vfo-values-and-global-values">VFO values and global values</a></li><li><a href="#frequencies-whole-or-in-parts">Frequencies, whole or in parts</a></li><li><a href="#vfo-areas">VFO areas</a></li><li><a href="#choosing-what-to-show-with-if">Choosing what to show with if</a></li><li><a href="#group-mode">Group mode</a></li><li><a href="#user-settings-and-the-layout-menu">User settings and the Layout menu</a></li><li><a href="#signal-meter-and-the-settings-in-every-layout">Signal meter and the settings in every layout</a></li><li><a href="#signal-strength">Signal strength</a></li><li><a href="#several-meters-at-once">Several meters at once</a></li><li><a href="#tone-monitor">Tone Monitor</a></li><li><a href="#tuning-step">Tuning step</a></li><li><a href="#colours-that-follow-radio-state">Colours that follow radio state</a></li><li><a href="#redrawing-only-what-a-change-affects">Redrawing only what a change affects</a></li><li><a href="#from-text-to-screen">From text to screen</a></li><li><a href="#size-and-speed">Size and speed</a></li><li><a href="#open-questions">Open questions</a></li></ul></details></nav>
+<nav aria-label="Contents"><details open><summary>Contents</summary><ul><li><a href="#the-style-of-the-language">The style of the language</a></li><li><a href="#text-boxes-circles-and-lines">Text, boxes, circles and lines</a></li><li><a href="#icons">Icons</a></li><li><a href="#transmit-power-levels">Transmit power levels</a></li><li><a href="#text-width-and-scrolling">Text width and scrolling</a></li><li><a href="#vfo-values-and-global-values">VFO values and global values</a></li><li><a href="#frequencies-whole-or-in-parts">Frequencies, whole or in parts</a></li><li><a href="#vfo-areas">VFO areas</a></li><li><a href="#choosing-what-to-show-with-if">Choosing what to show with if</a></li><li><a href="#group-mode">Group mode</a></li><li><a href="#user-settings-and-the-layout-menu">User settings and the Layout menu</a></li><li><a href="#signal-meter-and-the-settings-in-every-layout">Signal meter and the settings in every layout</a></li><li><a href="#segments-of-different-heights">Segments of different heights</a></li><li><a href="#signal-strength">Signal strength</a></li><li><a href="#several-meters-at-once">Several meters at once</a></li><li><a href="#tone-monitor">Tone Monitor</a></li><li><a href="#tuning-step">Tuning step</a></li><li><a href="#colours-that-follow-radio-state">Colours that follow radio state</a></li><li><a href="#redrawing-only-what-a-change-affects">Redrawing only what a change affects</a></li><li><a href="#from-text-to-screen">From text to screen</a></li><li><a href="#size-and-speed">Size and speed</a></li><li><a href="#open-questions">Open questions</a></li></ul></details></nav>
 <main>
 <p>Layouts are written in a language that reads like C. A web page or PC tool turns the text into compact data, and the radio draws from that data. Two sample screens with their settings come to 2,737 bytes.</p>
 <p>This is a draft. A PC prototype runs everything below using the real nicFW font and text code, and nothing has been added to the firmware yet.</p>
@@ -525,6 +525,20 @@ setting meter_left    { default: #0060FF; }
 <li><strong>Three signal values.</strong> <code>signal_level</code> is for meters, <code>smeter</code> is for text such as <code>"S" + vfo.smeter</code>, and <code>dbm</code> is the strength in dBm. They are described under Signal strength below.</li>
 <li><strong>Using the values elsewhere.</strong> They work like any setting, for example <code>color: setting.meter_left;</code>.</li>
 <li><code>bar</code> is still there for a plain bar in one colour.</li>
+</ul>
+<h2 id="segments-of-different-heights">Segments of different heights</h2>
+<p>A meter’s <code>graduation</code> gives its segments different heights, in one of two styles:</p>
+<pre><code>meter { x: 10; y: 20;  width: 300; height: 60; value: a.signal_level; min: 0; max: 94;
+        graduation: 0.5, 0.5, 0.5, 1.0; }
+
+meter { x: 10; y: 110; width: 300; height: 60; value: a.signal_level; min: 0; max: 94;
+        graduation: 0.2 to 1.0; }
+</code></pre>
+<ul>
+<li><strong>A list</strong> is repeated along the meter. Here three segments are half the meter’s height and every fourth is full height. A list can have up to 32 heights.</li>
+<li><strong>A range</strong> goes evenly from the first segment to the last, here from 20% to 100% of the meter’s height. It can also go down, such as <code>1.0 to 0.2</code>.</li>
+<li><strong>Heights</strong> are 0 to 1, where 1 is the full height and 0 leaves the segment out. Brackets around them are optional.</li>
+<li><strong>All segments stand on the bottom edge of the meter.</strong> Without <code>graduation</code>, every segment is full height.</li>
 </ul>
 <h2 id="signal-strength">Signal strength</h2>
 <p>A VFO’s signal strength comes as three values, all from the same reading:</p>

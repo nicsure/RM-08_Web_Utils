@@ -339,6 +339,23 @@ The prototype drew these four meters. The second and fourth are at S9 +20 dB, an
 - **Using the values elsewhere.** They work like any setting, for example `color: setting.meter_left;`.
 - `bar` is still there for a plain bar in one colour.
 
+## Segments of different heights
+
+A meter’s `graduation` gives its segments different heights, in one of two styles:
+
+```
+meter { x: 10; y: 20;  width: 300; height: 60; value: a.signal_level; min: 0; max: 94;
+        graduation: 0.5, 0.5, 0.5, 1.0; }
+
+meter { x: 10; y: 110; width: 300; height: 60; value: a.signal_level; min: 0; max: 94;
+        graduation: 0.2 to 1.0; }
+```
+
+- **A list** is repeated along the meter. Here three segments are half the meter’s height and every fourth is full height. A list can have up to 32 heights.
+- **A range** goes evenly from the first segment to the last, here from 20% to 100% of the meter’s height. It can also go down, such as `1.0 to 0.2`.
+- **Heights** are 0 to 1, where 1 is the full height and 0 leaves the segment out. Brackets around them are optional.
+- **All segments stand on the bottom edge of the meter.** Without `graduation`, every segment is full height.
+
 ## Signal strength
 
 A VFO’s signal strength comes as three values, all from the same reading:

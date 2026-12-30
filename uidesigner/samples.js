@@ -209,7 +209,7 @@ screen main {
   area bottom(c) { y: 168; width: 320; height: 68; half(vfo); }
 }
 `,
-"Multiwatch": String.raw`// A meter for each VFO, and one for the receiver
+"Multiwatch": String.raw`// A meter for each VFO, and one for the receiver, with segments of different heights
 
 color NAVY  = #001848;
 color AMBER = #FFB000;
@@ -237,7 +237,7 @@ view watched(vfo) {
   } else {
     text { x: 34; font: line; color: rxfreq_col(vfo); value: vfo.rx_frequency; }
   }
-  meter { x: 34; y: 37; width: 236; height: 12; value: vfo.signal_level; min: 0; max: 94; }
+  meter { x: 34; y: 35; width: 236; height: 14; value: vfo.signal_level; min: 0; max: 94; graduation: 0.5, 0.5, 0.5, 1.0; }
   text  { x: 314; y: 32; font: label; align: right; color: GRAY; value: "S" + vfo.smeter; }
 }
 
@@ -254,7 +254,7 @@ screen main {
   // radio.signal_level is what the receiver hears now, whichever VFO it is on
   box   { y: 205; width: 320; height: 1; fill: GRAY; }
   text  { x: 6;   y: 213; font: label; color: SKY; value: "RX"; }
-  meter { x: 40;  y: 216; width: 162; height: 14; value: radio.signal_level; min: 0; max: 94; }
+  meter { x: 40;  y: 210; width: 162; height: 24; value: radio.signal_level; min: 0; max: 94; graduation: 0.2 to 1.0; }
   text  { x: 314; y: 214; font: small; align: right; value: radio.dbm + " dBm"; }
 }
 `,
