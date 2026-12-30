@@ -45,7 +45,7 @@ img{max-width:100%;height:auto;border-radius:4px}
 <p><a href="../index.html">All web tools</a><a href="../uidesigner/index.html">Layout designer</a></p>
 <h1>nicFW RM-08 layout language reference</h1>
 </header>
-<nav aria-label="Contents"><details open><summary>Contents</summary><ul><li><a href="#the-style-of-the-language">The style of the language</a></li><li><a href="#text-boxes-circles-and-lines">Text, boxes, circles and lines</a></li><li><a href="#icons">Icons</a></li><li><a href="#transmit-power-levels">Transmit power levels</a></li><li><a href="#text-width-and-scrolling">Text width and scrolling</a></li><li><a href="#vfo-values-and-global-values">VFO values and global values</a></li><li><a href="#frequencies-whole-or-in-parts">Frequencies, whole or in parts</a></li><li><a href="#vfo-areas">VFO areas</a></li><li><a href="#choosing-what-to-show-with-if">Choosing what to show with if</a></li><li><a href="#group-mode">Group mode</a></li><li><a href="#user-settings-and-the-layout-menu">User settings and the Layout menu</a></li><li><a href="#signal-meter-and-the-settings-in-every-layout">Signal meter and the settings in every layout</a></li><li><a href="#segments-of-different-heights">Segments of different heights</a></li><li><a href="#signal-strength">Signal strength</a></li><li><a href="#several-meters-at-once">Several meters at once</a></li><li><a href="#tone-monitor">Tone Monitor</a></li><li><a href="#tuning-step">Tuning step</a></li><li><a href="#colours-that-follow-radio-state">Colours that follow radio state</a></li><li><a href="#redrawing-only-what-a-change-affects">Redrawing only what a change affects</a></li><li><a href="#from-text-to-screen">From text to screen</a></li><li><a href="#size-and-speed">Size and speed</a></li><li><a href="#open-questions">Open questions</a></li></ul></details></nav>
+<nav aria-label="Contents"><details open><summary>Contents</summary><ul><li><a href="#the-style-of-the-language">The style of the language</a></li><li><a href="#text-boxes-circles-and-lines">Text, boxes, circles and lines</a></li><li><a href="#lines-that-turn">Lines that turn</a></li><li><a href="#icons">Icons</a></li><li><a href="#transmit-power-levels">Transmit power levels</a></li><li><a href="#text-width-and-scrolling">Text width and scrolling</a></li><li><a href="#vfo-values-and-global-values">VFO values and global values</a></li><li><a href="#frequencies-whole-or-in-parts">Frequencies, whole or in parts</a></li><li><a href="#vfo-areas">VFO areas</a></li><li><a href="#choosing-what-to-show-with-if">Choosing what to show with if</a></li><li><a href="#group-mode">Group mode</a></li><li><a href="#user-settings-and-the-layout-menu">User settings and the Layout menu</a></li><li><a href="#signal-meter-and-the-settings-in-every-layout">Signal meter and the settings in every layout</a></li><li><a href="#segments-of-different-heights">Segments of different heights</a></li><li><a href="#signal-strength">Signal strength</a></li><li><a href="#several-meters-at-once">Several meters at once</a></li><li><a href="#tone-monitor">Tone Monitor</a></li><li><a href="#tuning-step">Tuning step</a></li><li><a href="#colours-that-follow-radio-state">Colours that follow radio state</a></li><li><a href="#redrawing-only-what-a-change-affects">Redrawing only what a change affects</a></li><li><a href="#from-text-to-screen">From text to screen</a></li><li><a href="#size-and-speed">Size and speed</a></li><li><a href="#open-questions">Open questions</a></li></ul></details></nav>
 <main>
 <p>Layouts are written in a language that reads like C. A web page or PC tool turns the text into compact data, and the radio draws from that data. Two sample screens with their settings come to 2,737 bytes.</p>
 <p>This is a draft. A PC prototype runs everything below using the real nicFW font and text code, and nothing has been added to the firmware yet.</p>
@@ -92,6 +92,27 @@ line   { x: 24; y: 164; x2: 224; y2: 164; color: lamp(active); }
 <p>The prototype drew this screen while receiving and on transmit. The TX badge is a box and text inside an <code>if</code>.</p>
 <p><img loading="lazy" alt="Boxes and circles, filled, outlined and both, with a round lamp and a rounded panel that turn from green to red on transmit" src="images/image-de9e727ab7132436.png" /></p>
 <p>Elements are drawn in the order they are written, so text placed after a filled shape sits on top of it. If the shape changes colour, whatever lies on it is redrawn too. Text must fit inside the shape, and a round shape must sit on a single background colour, because its smooth edges blend into it.</p>
+<h2 id="lines-that-turn">Lines that turn</h2>
+<p>Instead of <code>x2</code> and <code>y2</code>, a line can have a <code>length</code> and an <code>angle</code>. The angle can follow a live value, which makes the hands of a clock or the needle of a meter:</p>
+<pre><code>line { x: 100; y: 100; length: 48; angle: 90 - (time.hour * 30 + time.minute / 2);
+       line_width: 6; color: WHITE; }
+line { x: 100; y: 100; length: 74; angle: 90 - time.minute * 6; line_width: 4; color: WHITE; }
+line { x: 100; y: 100; length: 78; angle: 90 - time.second * 6; color: AMBER; }
+
+// an hour mark, 82 to 92 pixels from the middle
+line { x: 100; y: 100; start: 82; length: 10; angle: 30; color: GRAY; }
+
+// a needle, from the left at S0 to the right at S9 +40 dB
+line { x: 160; y: 200; length: 120; angle: 180 - active.signal_level * 180 / 94; color: RED; }
+</code></pre>
+<ul>
+<li><strong>Angles</strong> are in degrees. 0 points right (east) and they increase anticlockwise, so 90 points up. Any size works: -30, 330 and 690 are the same angle.</li>
+<li><strong>An angle can be a sum</strong> with <code>+</code>, <code>-</code>, <code>*</code>, <code>/</code> and brackets. It can use plain numbers, number settings and values that are numbers, in the units they are shown in. Dividing by 0 gives 0.</li>
+<li><strong><code>length</code></strong> is 1 to 400 pixels. <strong><code>start</code></strong> is how far from <code>x</code>, <code>y</code> the line begins, and is 0 if left out.</li>
+<li><strong><code>x</code> and <code>y</code></strong> must be on the screen. Any part of the line that turns off the screen is not drawn.</li>
+<li><strong><code>time.hour</code></strong> is 0 to 23, and <code>time.minute</code> and <code>time.second</code> are 0 to 59. They also work in text and in <code>if</code>.</li>
+<li><strong>Hour marks</strong> should use <code>start</code> instead of running under the clock face. Otherwise the whole face is drawn again each time a hand moves.</li>
+</ul>
 <h2 id="icons">Icons</h2>
 <p>An icon takes the same position, font and colour properties as text, and sits on the same line as text of the same font. Its value is either the name of an icon or a VFO field.</p>
 <pre><code>icon { x: 6;  y: 40; font: name; color: RED; value: no_transmit; }   // always this icon
@@ -751,7 +772,7 @@ text { color: rxfreq_col(vfo); value: vfo.rx_frequency; }
 <ul>
 <li>Which modes need their own screen?</li>
 <li>Should menus use the same language, or only take their colours and fonts from it?</li>
-<li>Which other items are needed: spectrum, lists?</li>
+<li>Which other items are needed: ellipses, spectrum, lists?</li>
 <li>Should a number setting also be able to change sizes and positions, such as the height of the frequency?</li>
 </ul>
 </main>

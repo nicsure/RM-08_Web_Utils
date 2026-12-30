@@ -5,7 +5,7 @@ const UI = (() => {
 'use strict';
 
 /* ------------------------------------------------------------------ names known to the firmware */
-const GLOBALS = ['time', 'voltage', 'tx_time', 'vfo_count', 'radio.squelch', 'radio.signal_level', 'radio.smeter', 'radio.dbm'];
+const GLOBALS = ['time', 'voltage', 'tx_time', 'vfo_count', 'radio.squelch', 'radio.signal_level', 'radio.smeter', 'radio.dbm', 'time.hour', 'time.minute', 'time.second'];
 const FIELDS = ['state', 'letter', 'channel_name', 'rx_frequency', 'rx_tone', 'modulation', 'bandwidth', 'smeter',
   'channel_number', 'tx_power', 'mode', 'tx_frequency', 'tx_tone', 'busy_lock', 'reversed', 'scramble', 'pttid', 'pttid_type',
   'group_name', 'group_number', 'signal_level', 'dbm', 'heard_tone', 'step', 'pttid_code'];
@@ -28,6 +28,8 @@ const ICON_OF = { state: ['none', 'none', 'receive', 'scan', 'scan', 'transmit']
   tx_power: ['power_0', 'power_1', 'power_2', 'power_3', 'power_4', 'power_5', 'power_6'],
   busy_lock: ['none', 'busy_lock'], reversed: ['none', 'reversed'], scramble: ['none', 'scramble'], rx_tone: ['none', 'ctcss', 'dcs'], tx_tone: ['none', 'ctcss', 'dcs'], heard_tone: ['none', 'ctcss', 'dcs'] };
 const TENTHS = ['voltage'];
+/* the fields of a VFO that can be used in a sum */
+const NUMBERS = ['rx_frequency', 'tx_frequency', 'smeter', 'channel_number', 'group_number', 'signal_level', 'dbm', 'step'];
 const OLD = { battery: 'voltage' };                     // names that changed: layouts written with the old one still work
 const OPS = ['==', '!=', '<', '>', '<=', '>='];
 const BUILTIN = [['BLACK', 0, 0, 0], ['WHITE', 255, 255, 255], ['RED', 255, 0, 0], ['GREEN', 0, 255, 0], ['BLUE', 0, 0, 255], ['YELLOW', 255, 255, 0],
@@ -47,7 +49,7 @@ const PROPS = {
   row: ['x', 'y', 'align', 'width', 'narrow', 'scroll'],
   box: ['x', 'y', 'width', 'height', 'corner', 'fill', 'outline', 'line_width'],
   circle: ['x', 'y', 'radius', 'fill', 'outline', 'line_width'],
-  line: ['x', 'y', 'x2', 'y2', 'line_width', 'color'],
+  line: ['x', 'y', 'x2', 'y2', 'length', 'angle', 'start', 'line_width', 'color'],
   bar: ['x', 'y', 'width', 'height', 'color', 'background', 'value', 'min', 'max'],
   meter: ['x', 'y', 'width', 'height', 'value', 'min', 'max', 'graduation'],
   area: ['x', 'y', 'width', 'height'], view: ['x', 'y'],
@@ -64,7 +66,7 @@ const fail = (line, text) => { throw new LayoutError(line, text); };
 
 /* ------------------------------------------------------------------ text to tree */
 function lex(src) {
-  const re = /\s+|\/\/[^\n]*|\/\*[\s\S]*?\*\/|"[^"\n]*"|#[0-9A-Fa-f]{6}\b|\d+(?:\.\d+)?|[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*|==|!=|<=|>=|&&|\|\||[-{}():;,+=<>!?]/y;
+  const re = /\s+|\/\/[^\n]*|\/\*[\s\S]*?\*\/|"[^"\n]*"|#[0-9A-Fa-f]{6}\b|\d+(?:\.\d+)?|[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*|==|!=|<=|>=|&&|\|\||[-{}():;,+*/=<>!?]/y;
   const tk = [], ln = [];
   let p = 0, n = 1, m;
   while (p < src.length && (re.lastIndex = p, m = re.exec(src))) {
@@ -255,6 +257,36 @@ function compile(src) {
     return /^-?\d/.test(x) ? [round(parseFloat(x) * scale), 0] : fail(n, `"${name}" cannot be "${x}"`);
   };
   const isScramble = v => !v.startsWith('setting.') && v.endsWith('.scramble');
+  /* a sum such as 90 - time.hour * 30 -> a list the radio works through with a small stack.
+     1 = a whole number, 2 = thousandths (4 bytes), 3 = a value, 4 to 7 = + - * /, 8 = change the sign */
+  const sum = (tk, vfo, n) => {
+    let p = 0, high = 0, most = 0;
+    const push = (...b) => { most = Math.max(most, ++high); return b; }, pull = b => { high--; return b; };
+    const constant = (v, t) => {
+      if (Number.isInteger(v) && v <= 32767) return push(1, ...pack(n, 'h', v));
+      const k = round(v * 1000);
+      return k < 2 ** 31 ? push(2, ...pack(n, 'HH', k & 65535, Math.floor(k / 65536))) : fail(n, `${t} is too large a number here`);
+    };
+    const value = t => {
+      const name = OLD[t] || t, f = name.split('.').pop(), i = vid(name, vfo, n), S = setting(name);
+      if (S ? S.kind !== 2 : i < 32 ? name === 'time' : !NUMBERS.includes(f)) fail(n, `"${t}" is not a number, so it cannot be used in a sum`);
+      const scale = S ? S.scale : TENTHS.includes(f) ? 10 : f === 'step' ? 100 : f.endsWith('_frequency') ? 1e6 : 1, b = push(3, i);
+      return scale === 1 ? b : [...b, ...constant(scale, t), ...pull([7])];             // in the units it is shown in
+    };
+    const one = () => {
+      const t = tk[p++];
+      if (t === '-') return [...one(), 8];
+      if (t === '(') { const e = both(); return tk[p++] === ')' ? e : fail(n, 'expected ")"'); }
+      if (t === undefined || '+*/)'.includes(t)) fail(n, 'the sum is not complete');
+      return /^\d/.test(t) ? constant(parseFloat(t), t) : value(t);
+    };
+    const times = () => { let e = one(); while (tk[p] === '*' || tk[p] === '/') { const o = tk[p++] === '*' ? 6 : 7; e = [...e, ...one(), ...pull([o])]; } return e; };
+    const both = () => { let e = times(); while (tk[p] === '+' || tk[p] === '-') { const o = tk[p++] === '+' ? 4 : 5; e = [...e, ...times(), ...pull([o])]; } return e; };
+    const e = both();
+    if (tk[p] !== undefined) fail(n, `did not expect "${tk[p]}" in a sum`);
+    if (most > 8 || e.length > 200) fail(n, 'this sum is too long');
+    return e;
+  };
   /* a condition -> a list the radio works through with a small stack */
   const cond = (tk, vfo, n) => {
     let p = 0;
@@ -464,12 +496,22 @@ function compile(src) {
         rec.push(...(q.props.has('graduation') ? graduation(q.props.get('graduation').v, q.props.get('graduation').line) : [0]));
       } else if (d.kind === 'line') {
         allowed(q, PROPS.line, 'a line');
-        const [x, y, x2, y2] = xy(q, n, 'x2', 'y2'), lw = int(prop(q, 'line_width', ['1']), 'line_width', n);
+        const turns = q.props.has('length') || q.props.has('angle');
+        if (turns && (q.props.has('x2') || q.props.has('y2'))) fail(n, 'a line takes "x2" and "y2", or "length" and "angle", not both');
+        if (!turns && !q.props.has('x2') && !q.props.has('y2')) fail(n, 'a line needs "x2" and "y2", or "length" and "angle"');
+        const [x, y, x2, y2] = turns ? xy(q, n) : xy(q, n, 'x2', 'y2'), lw = int(prop(q, 'line_width', ['1']), 'line_width', n);
         need(q, 'color', 'a line', n);
-        for (const [a, b] of [[ox + x, oy + y], [ox + x2, oy + y2]]) if (a < 0 || b < 0 || a > 319 || b > 239) fail(n, 'the line starts or ends off the screen');
-        if (x === x2 && y === y2) fail(n, 'the line starts and ends at the same point');
+        for (const [a, b] of turns ? [[ox + x, oy + y]] : [[ox + x, oy + y], [ox + x2, oy + y2]]) if (a < 0 || b < 0 || a > 319 || b > 239) fail(n, turns ? 'the line starts off the screen' : 'the line starts or ends off the screen');
+        if (!turns && x === x2 && y === y2) fail(n, 'the line starts and ends at the same point');
+        if (!turns && q.props.has('start')) fail(n, '"start" only goes with "length" and "angle"');
         if (!(lw >= 1 && lw <= 50)) fail(n, '"line_width" of a line is 1 to 50');
-        rec = pack(n, 'hBhBBB', ox + x, oy + y, ox + x2, oy + y2, lw, col);
+        if (turns) {
+          const len = int(need(q, 'length', 'a line with an angle', n), 'length', n), a = need(q, 'angle', 'a line with a length', n), ex = sum(a, vfo, q.props.get('angle').line);
+          if (!(len >= 1 && len <= 400)) fail(n, '"length" of a line is 1 to 400');
+          const from = int(prop(q, 'start', ['0']), 'start', n);
+          if (!(from >= 0 && from <= 400)) fail(n, '"start" of a line is 0 to 400');
+          rec = [...pack(n, 'hBHHBBB', ox + x, oy + y, len, from, lw, col, ex.length), ...ex]; nf = 1;
+        } else rec = pack(n, 'hBhBBB', ox + x, oy + y, ox + x2, oy + y2, lw, col);
       } else {
         let x, y, w, h, co;
         if (d.kind === 'box') {
@@ -535,7 +577,7 @@ const width = (t, st) => { use(st); put(t); return C.width(); };
 const drawText = (x, y, t, st) => { use(st); put(t); C.draw(x, y); };
 
 /* ------------------------------------------------------------------ bytes to screen */
-/* R, the state of the radio: { time, voltage (in 0.1 V), tx_time, 'radio.squelch', enabled: 'abc', active: 'a',
+/* R, the state of the radio: { time, voltage (in 0.1 V), tx_time, 'radio.squelch', 'time.hour' (0 to 23), 'time.minute', 'time.second', enabled: 'abc', active: 'a',
    'radio.signal_level', 'radio.smeter', 'radio.dbm': what the receiver hears now, whichever VFO it is on,
   
    vfos: { a: { a value for each field } ... }, set: [the value of each layout setting] } */
@@ -614,9 +656,12 @@ class Screen {
         it.box = [this.i16(q), b[q + 2], this.i16(q + 3), b[q + 5]]; it.corner = b[q + 6]; it.line = b[q + 7]; it.fill = b[q + 8]; it.outline = b[q + 9];
         cols = [it.fill, it.outline].filter(c => c !== NOCOL); q += 10;
       } else if (it.k === 7) {
-        it.pts = [this.i16(q), b[q + 2], this.i16(q + 3), b[q + 5]]; it.w = b[q + 6]; it.col = b[q + 7]; cols = [it.col]; q += 8;
-        const [x1, y1, x2, y2] = it.pts, m = (it.w >> 1) + 1;                // everything the line can touch
-        it.box = [Math.min(x1, x2) - m, Math.min(y1, y2) - m, Math.abs(x2 - x1) + 2 * m + 1, Math.abs(y2 - y1) + 2 * m + 1];
+        const at = [this.i16(q), b[q + 2]], far = this.i16(q + 3);
+        if (it.nf) {                              // it has an angle: its other end comes later, from aim()
+          it.at = at; it.len = far; it.start = this.u16(q + 5); it.w = b[q + 7]; it.col = b[q + 8]; it.turn = b.slice(q + 10, q + 10 + b[q + 9]); q += 10 + it.turn.length; it.pts = null;
+          for (let j = 0; j < it.turn.length; j += [0, 3, 5, 2, 1, 1, 1, 1, 1][it.turn[j]]) if (it.turn[j] === 3) it.deps.add(it.turn[j + 1]);
+        } else { it.w = b[q + 6]; it.col = b[q + 7]; this.place(it, [...at, far, b[q + 5]]); q += 8; }
+        cols = [it.col];
       } else if (it.k === 6) {
         it.box = [this.i16(q), b[q + 2], this.i16(q + 3), b[q + 5]]; it.value = b[q + 6]; it.lo = this.i16(q + 7); it.hi = this.i16(q + 9); it.set = b[q + 11];
         it.deps.add(it.value); cols = [];
@@ -634,6 +679,27 @@ class Screen {
       this.items.push(it);
     }
     return out;
+  }
+  place(it, pts) {
+    const [x1, y1, x2, y2] = it.pts = pts, m = (it.w >> 1) + 1;              // the box holds everything the line can touch
+    it.box = [Math.min(x1, x2) - m, Math.min(y1, y2) - m, Math.abs(x2 - x1) + 2 * m + 1, Math.abs(y2 - y1) + 2 * m + 1];
+  }
+  sum(ex, R) {
+    const st = [], b = ex;
+    for (let p = 0; p < b.length;) {
+      const o = b[p++];
+      if (o === 1) { st.push((b[p] | b[p + 1] << 8) << 16 >> 16); p += 2; }
+      else if (o === 2) { st.push((b[p] | b[p + 1] << 8 | b[p + 2] << 16 | b[p + 3] << 24) / 1000); p += 4; }
+      else if (o === 3) st.push(Number(get(R, b[p++])) || 0);
+      else if (o === 8) st.push(-st.pop());
+      else { const y = st.pop(), x = st.pop(); st.push(o === 4 ? x + y : o === 5 ? x - y : o === 6 ? x * y : y ? x / y : 0); }     // dividing by 0 gives 0
+    }
+    return st[0];
+  }
+  /* both ends of a line with an angle: degrees, 0 = to the right, counting anticlockwise, any size. Worked out to a tenth of a degree */
+  aim(it, R) {
+    const t = Math.floor(this.sum(it.turn, R) * 10 + .5) % 3600, a = (t < 0 ? t + 3600 : t) * Math.PI / 1800, [x, y] = it.at;
+    return [it.start, it.start + it.len].flatMap(d => [x + Math.floor(d * Math.cos(a) + .501), y - Math.floor(d * Math.sin(a) + .501)]);
   }
   test(ex, R) {
     const st = [];
@@ -705,7 +771,7 @@ class Screen {
     if (flat && color !== null) { C.line(...it.pts, it.w, ...all, 0, color); return; }          // no smooth edges
     let on = [[all, 0]];
     for (const q of this.items) {
-      if (q === it) break;
+      if (q.no === it.no) break;
       if (q.k !== 1 || !q.on || !q.last || q.last[0] === null || !this.touches(it, q.box)) continue;
       if (this.within(it.box, q)) on = [[q.box, q.last[0]]];                 // all of it lies on this shape
       else for (const r of this.parts(q)) if (this.touches(it, r)) on.push([r, q.last[0]]);
@@ -730,6 +796,13 @@ class Screen {
     this.mark(this.tree, R, true);
     let items = 0;
     const dirty = [], drawn = [];                 // what needs everything on it again, and every place drawn or cleared, which only matters to lines
+    for (const it of this.items) {                // lines that turned: clear them where they were
+      if (!it.turn || !it.on) continue;
+      const p = this.aim(it, R);
+      if (it.pts && p.every((v, i) => v === it.pts[i])) continue;
+      if (it.last) { const was = { ...it }; this.stroke(was, null); drawn.push(was.box); dirty.push([was, true]); it.last = null; }
+      this.place(it, p);
+    }
     const gone = this.items.filter(i => i.last && !i.on);
     for (const it of [...gone.filter(i => i.k !== 1), ...gone.filter(i => i.k === 1)]) {       // boxes last: they lie under the rest
       const q = this.rect(it);

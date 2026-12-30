@@ -305,6 +305,62 @@ screen shapes {
   }
 }
 `,
+"Clock": String.raw`// A clock face made of circles and lines that turn
+
+color FACE  = #101C30;
+color SKY   = #40A0FF;
+color AMBER = #FFB000;
+
+color rxfreq_col(vfo) {
+  squelch_open:   GREEN;
+  squelch_closed: WHITE;
+  scanning:       SKY;
+  scan_monitor:   PURPLE;
+  transmit:       RED;
+  default:        GRAY;
+}
+
+font small { height: 18; weight: 1.5; }
+font big   { height: 28; width: 25.2; weight: 3; }
+
+setting seconds { label: "Second hand"; type: switch; default: on; }
+
+// Angles are in degrees: 0 points right, and they increase anticlockwise. So 90 is 12 o'clock
+view clock {
+  circle { x: 100; y: 100; radius: 99; fill: FACE; outline: SKY; line_width: 3; }
+
+  // the hour marks. They start 82 pixels from the middle
+  line { x: 100; y: 100; start: 82; length: 10; angle: 0;   line_width: 5; color: WHITE; }
+  line { x: 100; y: 100; start: 82; length: 10; angle: 30;  line_width: 2; color: GRAY; }
+  line { x: 100; y: 100; start: 82; length: 10; angle: 60;  line_width: 2; color: GRAY; }
+  line { x: 100; y: 100; start: 82; length: 10; angle: 90;  line_width: 5; color: WHITE; }
+  line { x: 100; y: 100; start: 82; length: 10; angle: 120; line_width: 2; color: GRAY; }
+  line { x: 100; y: 100; start: 82; length: 10; angle: 150; line_width: 2; color: GRAY; }
+  line { x: 100; y: 100; start: 82; length: 10; angle: 180; line_width: 5; color: WHITE; }
+  line { x: 100; y: 100; start: 82; length: 10; angle: 210; line_width: 2; color: GRAY; }
+  line { x: 100; y: 100; start: 82; length: 10; angle: 240; line_width: 2; color: GRAY; }
+  line { x: 100; y: 100; start: 82; length: 10; angle: 270; line_width: 5; color: WHITE; }
+  line { x: 100; y: 100; start: 82; length: 10; angle: 300; line_width: 2; color: GRAY; }
+  line { x: 100; y: 100; start: 82; length: 10; angle: 330; line_width: 2; color: GRAY; }
+
+  // the hands
+  line { x: 100; y: 100; length: 48; angle: 90 - (time.hour * 30 + time.minute / 2); line_width: 6; color: WHITE; }
+  line { x: 100; y: 100; length: 74; angle: 90 - time.minute * 6; line_width: 4; color: WHITE; }
+  if (setting.seconds) {
+    line { x: 100; y: 100; length: 78; angle: 90 - time.second * 6; color: AMBER; }
+  }
+  circle { x: 100; y: 100; radius: 5; fill: AMBER; }
+}
+
+screen main {
+  clock { x: 4; y: 20; }
+
+  text { x: 212; y: 30; font: small; color: AMBER; value: "VFO " + active.letter; }
+  text { x: 212; y: 54; font: small; color: rxfreq_col(active); value: active.channel_name; width: 104; }
+  text { x: 212; y: 78; font: small; value: active.rx_frequency; decimals: 4; }
+  text { x: 212; y: 180; font: big; value: time; width: 104; }
+}
+`,
 "Icons": String.raw`// Every icon, and icons that follow a VFO
 
 color SKY = #40A0FF;

@@ -57,6 +57,30 @@ The prototype drew this screen while receiving and on transmit. The TX badge is 
 
 Elements are drawn in the order they are written, so text placed after a filled shape sits on top of it. If the shape changes colour, whatever lies on it is redrawn too. Text must fit inside the shape, and a round shape must sit on a single background colour, because its smooth edges blend into it.
 
+## Lines that turn
+
+Instead of `x2` and `y2`, a line can have a `length` and an `angle`. The angle can follow a live value, which makes the hands of a clock or the needle of a meter:
+
+```
+line { x: 100; y: 100; length: 48; angle: 90 - (time.hour * 30 + time.minute / 2);
+       line_width: 6; color: WHITE; }
+line { x: 100; y: 100; length: 74; angle: 90 - time.minute * 6; line_width: 4; color: WHITE; }
+line { x: 100; y: 100; length: 78; angle: 90 - time.second * 6; color: AMBER; }
+
+// an hour mark, 82 to 92 pixels from the middle
+line { x: 100; y: 100; start: 82; length: 10; angle: 30; color: GRAY; }
+
+// a needle, from the left at S0 to the right at S9 +40 dB
+line { x: 160; y: 200; length: 120; angle: 180 - active.signal_level * 180 / 94; color: RED; }
+```
+
+- **Angles** are in degrees. 0 points right (east) and they increase anticlockwise, so 90 points up. Any size works: -30, 330 and 690 are the same angle.
+- **An angle can be a sum** with `+`, `-`, `*`, `/` and brackets. It can use plain numbers, number settings and values that are numbers, in the units they are shown in. Dividing by 0 gives 0.
+- **`length`** is 1 to 400 pixels. **`start`** is how far from `x`, `y` the line begins, and is 0 if left out.
+- **`x` and `y`** must be on the screen. Any part of the line that turns off the screen is not drawn.
+- **`time.hour`** is 0 to 23, and `time.minute` and `time.second` are 0 to 59. They also work in text and in `if`.
+- **Hour marks** should use `start` instead of running under the clock face. Otherwise the whole face is drawn again each time a hand moves.
+
 ## Icons
 
 An icon takes the same position, font and colour properties as text, and sits on the same line as text of the same font. Its value is either the name of an icon or a VFO field.
@@ -521,5 +545,5 @@ Rules that keep this simple:
 
 - Which modes need their own screen?
 - Should menus use the same language, or only take their colours and fonts from it?
-- Which other items are needed: spectrum, lists?
+- Which other items are needed: ellipses, spectrum, lists?
 - Should a number setting also be able to change sizes and positions, such as the height of the frequency?

@@ -10,7 +10,7 @@ const floorDbm = hz => hz < 30e6 ? -127 : -147, minus = n => String(n).replace('
 const sUnit = db => Math.min(9, Math.floor(db / 6)), sText = db => `S${sUnit(db)}` + (db > 54 ? ` +${db - 54} dB` : '');
 const vfo = (name, hz, tone, state, level, mode, number, group) => ({ channel_name: name, rx_frequency: hz, tx_frequency: hz, rx_tone: tone, tx_tone: tone, heard_tone: 0, step: 1250, state, smeter: sUnit(level), signal_level: level, dbm: level + floorDbm(hz), mode,
   channel_number: number, modulation: 0, bandwidth: 0, tx_power: 5, busy_lock: 0, reversed: 0, scramble: 0, pttid: 0, pttid_type: 0, pttid_code: 0, group_name: group, group_number: number });
-const freshRadio = () => ({ time: '21:47', voltage: 138, tx_time: 12, 'radio.squelch': 1, enabled: 'abc', active: 'a', receiving: '',
+const freshRadio = () => ({ time: '21:47', voltage: 138, tx_time: 12, clock: false, 'radio.squelch': 1, enabled: 'abc', active: 'a', receiving: '',
   vfos: { a: vfo('Calling', 145500000, 885, 2, 42, 1, 1, 'Repeaters'), b: vfo('Repeater', 433125000, 0x8000 + 0o23, 1, 0, 0, 2, 'Group-02'), c: vfo('PMR 1', 446006250, 0, 1, 0, 1, 3, 'Group-03') } });
 
 /* Nothing is kept in the browser: the page always starts with the default layout, and layouts are saved and loaded as files.
@@ -48,10 +48,15 @@ const ctx = $('lcd').getContext('2d'), image = ctx.createImageData(320, 240), pi
 const wide = Uint32Array.from({ length: 65536 }, (_, c) => 0xff000000 | Math.round((c & 31) * 255 / 31) << 16 | Math.round((c >> 5 & 63) * 255 / 63) << 8 | Math.round((c >> 11) * 255 / 31));
 function show() { const f = UI.fb; for (let i = 0; i < 76800; i++) pixels[i] = wide[f[i]]; ctx.putImageData(image, 0, 0); }
 
+const two = n => String(n).padStart(2, '0');
+function tellTime() { const d = new Date(); store.radio.time = `${two(d.getHours())}:${two(d.getMinutes())}`; if ($('g-time')) $('g-time').value = store.radio.time; }
 function refresh() {                             // after any change of a value
   for (const v of VFOS) { const V = store.radio.vfos[v]; V.dbm = V.signal_level + floorDbm(V.rx_frequency); }
   const R = store.radio, on = R.vfos[R.receiving && R.enabled.includes(R.receiving) ? R.receiving : R.active];      // the receiver is on one VFO at a time
   for (const k of ['signal_level', 'smeter', 'dbm']) R['radio.' + k] = on[k];
+  if (R.clock) tellTime();
+  const T = /(\d+):(\d+)(?::(\d+))?/.exec(R.time) || [];              // the hour, minute and second follow the time
+  R['time.hour'] = (+T[1] || 0) % 24; R['time.minute'] = (+T[2] || 0) % 60; R['time.second'] = R.clock ? new Date().getSeconds() : (+T[3] || 0) % 60;
   if ($('o-dbm')) $('o-dbm').textContent = minus(store.radio.vfos[editing].dbm);
   if (!screen) return;
   const full = screen.first, d = screen.draw(store.radio, now());
@@ -61,6 +66,8 @@ function refresh() {                             // after any change of a value
   warnings(); marks();
 }
 setInterval(() => { if (screen && screen.items.some(i => i.sc && i.sc.due <= now())) { screen.draw(store.radio, now()); show(); } }, 40);
+
+setInterval(() => { if (store.radio.clock && screen && store.radio['time.second'] !== new Date().getSeconds()) refresh(); }, 100);
 
 function warnings() {
   const src = built.sources[index], line = i => src[i][0][0], list = [];
@@ -136,7 +143,7 @@ function hint(cm) {
     list = own ? own[1].split(',').map(s => s.trim()) : E || values();
   } else if (kind === 'color') list = prop ? colors : [...UI.STATES, 'default'].map(s => s + ': ');
   else if (kind === 'icon' && prop && prop[1] === 'value') list = [...UI.ICONS, ...who.flatMap(r => Object.keys(UI.ICON_OF).map(f => `${r}.${f}`))];
-  else if (prop) list = ({ graduation: ['0.5, 0.5, 0.5, 1.0', '0.2 to 1.0'], align: ['left', 'center', 'right'], narrow: ['on', 'off'], scroll: ['on', 'off'], type: ['switch', 'choice', 'number', 'color'], font: fonts, value: values(), color: paint(), fill: paint(), outline: paint(), background: paint() })[prop[1]] || [];
+  else if (prop) list = ({ graduation: ['0.5, 0.5, 0.5, 1.0', '0.2 to 1.0'], align: ['left', 'center', 'right'], narrow: ['on', 'off'], scroll: ['on', 'off'], angle: values(), type: ['switch', 'choice', 'number', 'color'], font: fonts, value: values(), color: paint(), fill: paint(), outline: paint(), background: paint() })[prop[1]] || [];
   else if (!stack.length) list = /^\s*$/.test(tail) ? ['color ', 'font ', 'setting ', 'view ', 'screen '] : [];
   else {
     const props = (kinds.length > 1 || kind === 'font' || kind === 'setting') && UI.PROPS[kind] || [];
@@ -275,17 +282,19 @@ $('fields').addEventListener('keydown', e => { if (/_frequency$/.test(e.target.i
 
 function globals() {
   const R = store.radio;
-  $('globals').innerHTML = field('g-time', 'Time', `<input id="g-time" type="text" maxlength="20" value="${esc(R.time)}" autocomplete="off">`)
+  $('globals').innerHTML = field('g-time', 'Time', `<input id="g-time" type="text" maxlength="20" value="${esc(R.time)}" autocomplete="off" ${R.clock ? 'disabled' : ''}>`)
+    + `<label class="f tick" for="g-clock"><input type="checkbox" id="g-clock" ${R.clock ? 'checked' : ''}><span>Use this computer's time</span></label>`
     + field('g-voltage', `Supply voltage, <output id="o-voltage">${(R.voltage / 10).toFixed(1)}</output> V`, `<input id="g-voltage" type="range" min="80" max="160" value="${R.voltage}">`)
     + field('g-tx_time', 'Transmit time, seconds', `<input id="g-tx_time" type="number" min="0" max="999" value="${R.tx_time}">`)
     + field('g-squelch', 'Squelch level', `<input id="g-squelch" type="number" min="1" max="9" value="${R['radio.squelch']}">`)
     + field('g-receiving', 'Receiver is on', `<select id="g-receiving"><option value="">The active VFO</option>${VFOS.map(v => `<option value="${v}"${v === R.receiving ? ' selected' : ''}>VFO ${v.toUpperCase()}</option>`).join('')}</select>`);
 }
 $('globals').addEventListener('input', e => {
-  const k = e.target.id.slice(2), R = store.radio, v = k === 'time' || k === 'receiving' ? e.target.value : k === 'tx_time' ? whole(e.target, 0, 999) : k === 'squelch' ? whole(e.target, 1, 9) : +e.target.value;
+  const k = e.target.id.slice(2), R = store.radio, v = k === 'clock' ? e.target.checked : k === 'time' || k === 'receiving' ? e.target.value : k === 'tx_time' ? whole(e.target, 0, 999) : k === 'squelch' ? whole(e.target, 1, 9) : +e.target.value;
   e.target.setAttribute('aria-invalid', Number.isNaN(v));
   if (Number.isNaN(v)) return;
   R[k === 'squelch' ? 'radio.squelch' : k] = v;
+  if (k === 'clock') $('g-time').disabled = v;
   if (k === 'voltage') $('o-voltage').textContent = (v / 10).toFixed(1);
   changed();
 });
@@ -391,6 +400,7 @@ $('help').innerHTML = `<h2>Keys</h2>${table([['Ctrl+Space', 'List what can go at
 <h2>Values</h2>${table([['VFO', 'After <code>vfo.</code>, <code>active.</code>, <code>a.</code> and so on: ' + code([...UI.FIELDS, 'rx_frequency_part', 'tx_frequency_part'])], ['Radio', code(UI.GLOBALS)], ['Your settings', '<code>setting.name</code>']])}
 <p><code>smeter</code> is whole S units, 0 to 9, for text. <code>signal_level</code> is dB above S0 for a <code>meter</code>: S9 is 54 and S9 +40 dB is 94. <code>dbm</code> is the strength in dBm: S9 is −93, or −73 below 30 MHz.</p>
 <p>After <code>vfo.</code> these are the last signal that VFO saw. After <code>radio.</code> they are what the receiver hears now, whichever VFO it is on. A layout can have as many meters as fit.</p>
+<p>A <code>line</code> goes to <code>x2</code>, <code>y2</code>, or it has a <code>length</code> and an <code>angle</code>. Angles are in degrees: 0 points right and they increase anticlockwise, so 90 points up. <code>start</code> leaves a gap between <code>x</code>, <code>y</code> and the line. An angle can be a sum with <code>+</code> <code>-</code> <code>*</code> <code>/</code> and brackets: <code>angle: 90 - time.minute * 6;</code></p>
 <p><code>graduation</code> gives the segments of a <code>meter</code> different heights, from 0 to 1, where 1 is the full height. <code>graduation: 0.5, 0.5, 0.5, 1.0;</code> repeats these heights along the meter. <code>graduation: 0.2 to 1.0;</code> goes evenly from the first segment to the last.</p>
 <p><code>heard_tone</code> is the tone the Tone Monitor detects, such as 88.5 or D023. It is <code>none</code> when no tone is heard or the Tone Monitor is off.</p>
 <p><code>step</code> is the VFO's tuning step in kHz, such as 12.5. Each VFO has its own.</p>
