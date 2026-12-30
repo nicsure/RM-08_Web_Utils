@@ -258,7 +258,7 @@ screen main {
   text  { x: 314; y: 214; font: small; align: right; value: radio.dbm + " dBm"; }
 }
 `,
-"Shapes": String.raw`// Boxes, circles and literal text
+"Shapes": String.raw`// Boxes, circles, lines and literal text
 
 color PANEL = #20242C;
 color SKY   = #40A0FF;
@@ -286,12 +286,18 @@ screen shapes {
   circle { x: 202; y: 88; radius: 26; fill: PANEL; outline: SKY; line_width: 4; }
   text   { x: 202; y: 76; align: center; font: small; value: "FM"; }
 
+  // lines, from one point to another at any angle
+  line { x: 98;  y: 42; x2: 146; y2: 18; line_width: 3; color: ORANGE; }
+  line { x: 122; y: 88; x2: 122; y2: 70; line_width: 2; color: WHITE; }
+  line { x: 122; y: 88; x2: 134; y2: 96; line_width: 3; color: WHITE; }
+
   // a lamp that follows the state of the active VFO
   circle { x: 280; y: 88; radius: 20; fill: lamp(active); outline: WHITE; line_width: 2; }
 
   // a panel with text on it, and a badge that only shows on transmit
   box  { x: 8;  y: 130; width: 304; height: 100; corner: 14; fill: PANEL; outline: lamp(active); line_width: 3; }
   text { x: 24; y: 140; font: small; value: "Frequency"; }
+  line { x: 24; y: 164; x2: 224; y2: 164; color: lamp(active); }
   text { x: 24; y: 170; font: big;   value: active.rx_frequency; decimals: 4; }
   if (active.state == transmit) {
     box  { x: 238; y: 140; width: 60; height: 28; corner: 14; fill: RED; }

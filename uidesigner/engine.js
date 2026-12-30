@@ -47,6 +47,7 @@ const PROPS = {
   row: ['x', 'y', 'align', 'width', 'narrow', 'scroll'],
   box: ['x', 'y', 'width', 'height', 'corner', 'fill', 'outline', 'line_width'],
   circle: ['x', 'y', 'radius', 'fill', 'outline', 'line_width'],
+  line: ['x', 'y', 'x2', 'y2', 'line_width', 'color'],
   bar: ['x', 'y', 'width', 'height', 'color', 'background', 'value', 'min', 'max'],
   meter: ['x', 'y', 'width', 'height', 'value', 'min', 'max'],
   area: ['x', 'y', 'width', 'height'], view: ['x', 'y'],
@@ -399,7 +400,7 @@ function compile(src) {
         out = out.concat(pack(n, 'BBhBBHBH', 11, 5, ox + x, oy + y, al, wd, mode, sub.length), sub);
         continue;
       }
-      if (!['text', 'icon', 'box', 'circle', 'bar', 'meter'].includes(d.kind)) fail(n, `no element or view "${d.kind}"`);
+      if (!['text', 'icon', 'box', 'circle', 'line', 'bar', 'meter'].includes(d.kind)) fail(n, `no element or view "${d.kind}"`);
       if (q.items.length) fail(q.items[0].line, `did not expect "${q.items[0].kind}" inside "${d.kind}"`);
       let [conds, col] = colour(prop(q, 'color', ['WHITE']), vfo, n), nf = 0, rec;
       if (d.kind === 'text') {
@@ -443,6 +444,14 @@ function compile(src) {
         inside(ox + x, oy + y, w, h, 'meter', n);
         if (lo >= hi) fail(n, '"min" must be smaller than "max"');
         rec = pack(n, 'hBhBBhhB', ox + x, oy + y, w, h, vid(one(need(q, 'value', 'a meter', n), 'value', n), vfo, n), lo, hi, names.indexOf('segment_width'));
+      } else if (d.kind === 'line') {
+        allowed(q, PROPS.line, 'a line');
+        const [x, y, x2, y2] = xy(q, n, 'x2', 'y2'), lw = int(prop(q, 'line_width', ['1']), 'line_width', n);
+        need(q, 'color', 'a line', n);
+        for (const [a, b] of [[ox + x, oy + y], [ox + x2, oy + y2]]) if (a < 0 || b < 0 || a > 319 || b > 239) fail(n, 'the line starts or ends off the screen');
+        if (x === x2 && y === y2) fail(n, 'the line starts and ends at the same point');
+        if (!(lw >= 1 && lw <= 50)) fail(n, '"line_width" of a line is 1 to 50');
+        rec = pack(n, 'hBhBBB', ox + x, oy + y, ox + x2, oy + y2, lw, col);
       } else {
         let x, y, w, h, co;
         if (d.kind === 'box') {
@@ -465,7 +474,7 @@ function compile(src) {
       }
       const c = conds.flatMap(([e, k]) => [e.length, k, ...e]), size = rec.length + c.length + 4;
       if (size > 255) fail(n, 'this element is too long');
-      out = out.concat([size, { text: 0, icon: 0, box: 1, circle: 1, bar: 2, meter: 6 }[d.kind], conds.length, nf], rec, c);
+      out = out.concat([size, { text: 0, icon: 0, box: 1, circle: 1, bar: 2, meter: 6, line: 7 }[d.kind], conds.length, nf], rec, c);
       places.push(here);
     }
     return out;
@@ -533,6 +542,8 @@ function blend(a, b, t, of) {
   return part(11, 31) | part(5, 63) | part(0, 31);
 }
 
+const hit = (a, b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];     // two rectangles
+
 class Screen {
   constructor(bytes, index) {
     this.b = bytes; this.v = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
@@ -545,6 +556,7 @@ class Screen {
     p += nsc * 5 + o;
     this.items = []; this.first = true; this.seen = new Map(); this.warn = new Map();
     this.tree = this.load(p, p + len);
+    this.items.forEach((it, i) => { it.no = i; });
     this.watch = [...new Set(this.items.flatMap(i => [...i.deps]))];
   }
   u16(p) { return this.v.getUint16(p, true); }
@@ -583,6 +595,10 @@ class Screen {
       } else if (it.k === 1) {
         it.box = [this.i16(q), b[q + 2], this.i16(q + 3), b[q + 5]]; it.corner = b[q + 6]; it.line = b[q + 7]; it.fill = b[q + 8]; it.outline = b[q + 9];
         cols = [it.fill, it.outline].filter(c => c !== NOCOL); q += 10;
+      } else if (it.k === 7) {
+        it.pts = [this.i16(q), b[q + 2], this.i16(q + 3), b[q + 5]]; it.w = b[q + 6]; it.col = b[q + 7]; cols = [it.col]; q += 8;
+        const [x1, y1, x2, y2] = it.pts, m = (it.w >> 1) + 1;                // everything the line can touch
+        it.box = [Math.min(x1, x2) - m, Math.min(y1, y2) - m, Math.abs(x2 - x1) + 2 * m + 1, Math.abs(y2 - y1) + 2 * m + 1];
       } else if (it.k === 6) {
         it.box = [this.i16(q), b[q + 2], this.i16(q + 3), b[q + 5]]; it.value = b[q + 6]; it.lo = this.i16(q + 7); it.hi = this.i16(q + 9); it.set = b[q + 11];
         it.deps.add(it.value); cols = []; q += 12;
@@ -633,7 +649,57 @@ class Screen {
     }
     return c;
   }
-  rect(it) { return it.k === 1 || it.k === 2 || it.k === 6 ? it.box : it.last.rect; }
+  /* does a line touch a rectangle? Exact to about a pixel, so that a long slanted line does not count as its whole box */
+  touches(it, r) {
+    if (!hit(it.box, r)) return false;
+    const [x1, y1, x2, y2] = it.pts, dx = x2 - x1, dy = y2 - y1, m = it.w + 3;
+    const side = [[r[0], r[1]], [r[0] + r[2] - 1, r[1]], [r[0], r[1] + r[3] - 1], [r[0] + r[2] - 1, r[1] + r[3] - 1]].map(([x, y]) => (x - x1) * dy - (y - y1) * dx);
+    const lo = Math.min(...side), hi = Math.max(...side), near = Math.max(lo, -hi);      // more than 0: all on one side
+    return near <= 0 || 4 * near * near <= m * m * (dx * dx + dy * dy);
+  }
+  /* does a rectangle lie well inside a box or circle, clear of its outline and round corners? */
+  within(b, s) {
+    const r = s.box, m = s.line + 1 + ((s.corner === 255 ? r[2] >> 1 : s.corner) * 75 >> 8);      // 75 / 256 = 1 - 1 / sqrt(2)
+    return b[0] >= r[0] + m && b[1] >= r[1] + m && b[0] + b[2] <= r[0] + r[2] - m && b[1] + b[3] <= r[1] + r[3] - m;
+  }
+  /* q = what was drawn or cleared: a rectangle, or [line or outline, whether it was cleared]. Does the item have to go again? */
+  spoiled(it, q) {
+    if (q.length === 4) return it.k === 7 ? this.touches(it, q) : hit(this.rect(it), q);
+    const [l, cleared] = q, r = this.rect(it);
+    if (l.k === 1) return (it.k === 7 ? this.touches(it, l.box) : hit(r, l.box)) && !this.within(r, l);
+    if (!this.touches(l, r) || it.k === 7 && !this.touches(it, l.box)) return false;
+    return !(cleared && it.k === 1 && it.no < l.no && this.within(l.box, it));       // cleared in the colour of the shape beneath: nothing to do inside it
+  }
+  /* a box or circle as rectangles: round corners become strips a few rows high */
+  parts(s) {
+    const [x, y, w, h] = s.box, c = s.corner === 255 ? w : 2 * s.corner, out = [];         // c = twice the corner's radius
+    if (!c) return [s.box];
+    for (let i = 0; i < h; i++) {
+      const j = 2 * Math.min(i, h - 1 - i) + 1, a = c - j, in_ = a > 0 ? c - Math.floor(Math.sqrt(c * c - a * a)) + 1 >> 1 : 0, o = out[out.length - 1];
+      if (o && o[0] === x + in_) o[3]++; else out.push([x + in_, y + i, w - 2 * in_, 1]);
+    }
+    return out;
+  }
+  /* draw a line, or clear it with color = null. Its smooth edges need the colour beneath, so it is drawn once for each filled shape it crosses */
+  stroke(it, color) {
+    const all = [0, 0, 320, 240], flat = it.pts[0] === it.pts[2] || it.pts[1] === it.pts[3];
+    if (flat && color !== null) { C.line(...it.pts, it.w, ...all, 0, color); return; }          // no smooth edges
+    let on = [[all, 0]];
+    for (const q of this.items) {
+      if (q === it) break;
+      if (q.k !== 1 || !q.on || !q.last || q.last[0] === null || !this.touches(it, q.box)) continue;
+      if (this.within(it.box, q)) on = [[q.box, q.last[0]]];                 // all of it lies on this shape
+      else for (const r of this.parts(q)) if (this.touches(it, r)) on.push([r, q.last[0]]);
+    }
+    for (const [r, back] of on) C.line(...it.pts, it.w, ...r, back, color === null ? back : color);
+  }
+  line(it, R) {
+    const c = this.pick(it, it.col, R);
+    if (it.last && it.last[0] === c) return false;
+    this.stroke(it, c); it.last = [c];
+    return true;
+  }
+  rect(it) { return it.k === 1 || it.k === 2 || it.k === 6 || it.k === 7 ? it.box : it.last.rect; }
   fill(x, y, w, h, c) { w = Math.min(x + w, 320) - Math.max(x, 0); x = Math.max(x, 0); h = Math.min(h, 240 - y); if (w > 0 && h > 0) C.fill(x, y, w, h, c); }
 
   /* Bring the picture up to date. now = milliseconds, for scrolling. Returns { items, pixels, ms }: what was redrawn, and the estimated time on the radio */
@@ -644,31 +710,40 @@ class Screen {
     for (const i of this.watch) this.seen.set(i, get(R, i));
     this.mark(this.tree, R, true);
     let items = 0;
-    const dirty = [], hit = (a, b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
+    const dirty = [], drawn = [];                 // what needs everything on it again, and every place drawn or cleared, which only matters to lines
     const gone = this.items.filter(i => i.last && !i.on);
     for (const it of [...gone.filter(i => i.k !== 1), ...gone.filter(i => i.k === 1)]) {       // boxes last: they lie under the rest
       const q = this.rect(it);
+      drawn.push(q);
+      if (it.k === 7) { this.stroke(it, null); dirty.push([it, true]); it.last = null; continue; }
       this.fill(...q, it.k === 2 || it.k === 6 ? this.under(it, q[0], q[1]) : it.k === 1 ? 0 : it.last.back);
       if (it.k === 1) dirty.push(q);
       it.sc = null; it.last = null; this.warn.delete(it);
     }
     for (const it of this.items) {
       if (!it.on) continue;
-      if (it.last && dirty.some(q => hit(this.rect(it), q))) it.last = null;
+      let old = null;                             // where a text was that starts again: it may be shorter now
+      if (it.last && (dirty.some(q => this.spoiled(it, q)) || it.k === 7 && drawn.some(q => this.touches(it, q)))) { if (it.k % 5 === 0) old = it.last.rect; it.last = null; }
       if (!it.last || [...it.deps].some(d => changed.has(d)) || (it.sc && now >= it.sc.due)) {
         items++;
-        if (this[['text', 'shape', 'bar', , , 'row', 'meter'][it.k]](it, R)) dirty.push(it.box);         // a filled shape was drawn: what lies on it goes again
+        if (it.last) drawn.push(this.rect(it));
+        if (this[['text', 'shape', 'bar', , , 'row', 'meter', 'line'][it.k]](it, R)) dirty.push(it.k === 7 || it.fill === NOCOL ? [it, false] : it.box);         // a shape was drawn: what lies on it goes again
+        if (old) {
+          const [x, y, w, h] = old, r = it.last.rect, e = Math.max(r[0] + r[2], x), c = it.last.back;
+          this.fill(x, y, Math.min(r[0] - x, w), h, c); this.fill(e, y, x + w - e, h, c); this.fill(x, y + r[3], w, h - r[3], c); drawn.push(old);
+        }
+        drawn.push(this.rect(it));
       }
     }
-    const sent = C.counts(0), drawn = C.counts(1);
-    return { items, pixels: sent + drawn, ms: (sent * .444 + drawn * .444 * 1.55) / 1000 };
+    const sent = C.counts(0), mixed = C.counts(1);
+    return { items, pixels: sent + mixed, ms: (sent * .444 + mixed * .444 * 1.55) / 1000 };
   }
   shape(it, R) {
     const [x, y, w, h] = it.box, f = it.fill === NOCOL ? null : this.pick(it, it.fill, R, 0, it.nf), o = it.outline === NOCOL ? null : this.pick(it, it.outline, R, it.nf);
     if (it.last && it.last[0] === f && it.last[1] === o) return false;
     C.shape(x, y, w, h, it.corner === 255 ? w / 2 : it.corner, it.line, this.under(it, x + (w >> 1), y + (h >> 1)), f || 0, f !== null ? 1 : 0, o || 0);
     it.last = [f, o];
-    return f !== null;
+    return true;
   }
   bar(it, R) {
     const [x, y, w, h] = it.box, f = this.pick(it, it.col, R), bk = this.color(it.back, R), o = it.last, v = Number(get(R, it.value)) || 0;
@@ -789,7 +864,9 @@ class Screen {
   overlaps() {
     const on = this.items.map((it, i) => [it, i]).filter(([it]) => it.on && it.last && it.k !== 1), out = [];
     on.forEach(([a, i], n) => { for (const [b, j] of on.slice(n + 1)) {
+      if (b.k === 7) continue;                    // a line on top is drawn again whenever something beneath it changes
       const p = this.rect(a), q = this.rect(b);
+      if (a.k === 7) { if (this.touches(a, q)) out.push([i, j]); continue; }
       if (p[0] < q[0] + q[2] && q[0] < p[0] + p[2] && p[1] < q[1] + q[3] && q[1] < p[1] + p[3]) out.push([i, j]);
     } });
     return out;

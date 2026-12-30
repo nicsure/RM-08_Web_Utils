@@ -81,7 +81,7 @@ function marks() {
   $('marks').innerHTML = now.map(i => box(i, 'now')).join('') + (hover >= 0 && screen.items[hover] && screen.items[hover].last ? box(hover, '') : '');
 }
 const spot = e => { const r = $('lcd').getBoundingClientRect(); return [Math.floor((e.clientX - r.left) * 320 / r.width), Math.floor((e.clientY - r.top) * 240 / r.height)]; };
-const itemAt = ([x, y]) => { const hit = visible().filter(([it]) => { const [a, b, w, h] = screen.rect(it); return a <= x && x < a + w && b <= y && y < b + h; }); return hit.length ? hit[hit.length - 1][1] : -1; };
+const itemAt = ([x, y]) => { const hit = visible().filter(([it]) => { if (it.k === 7) return screen.touches(it, [x, y, 1, 1]); const [a, b, w, h] = screen.rect(it); return a <= x && x < a + w && b <= y && y < b + h; }); return hit.length ? hit[hit.length - 1][1] : -1; };
 $('lcd').addEventListener('pointermove', e => {
   const p = spot(e); hover = itemAt(p);
   $('at').textContent = `x ${p[0]}, y ${p[1]}` + (hover >= 0 ? `, line ${built.sources[index][hover][0][0]}` : '');
@@ -101,7 +101,7 @@ CodeMirror.defineSimpleMode('nicfw', {
   start: [
     { regex: /\/\/.*/, token: 'comment' }, { regex: /\/\*/, token: 'comment', next: 'comment' }, { regex: /"[^"]*"?/, token: 'string' },
     { regex: /#[0-9A-Fa-f]{6}\b|\d+(?:\.\d+)?/, token: 'number' },
-    { regex: /(?:if|else|screen|area|view|row|text|box|circle|bar|meter|icon|font|setting)\b(?!\s*:)/, token: 'keyword' }, { regex: /color\b(?!\s*:)/, token: 'keyword' },
+    { regex: /(?:if|else|screen|area|view|row|text|box|circle|line|bar|meter|icon|font|setting)\b(?!\s*:)/, token: 'keyword' }, { regex: /color\b(?!\s*:)/, token: 'keyword' },
     { regex: /[A-Za-z_]\w*(?=\s*:(?!\s*[A-Z]+\s*;?\s*$))/, token: 'property' },
     { regex: /[A-Z][A-Z0-9_]+\b/, token: 'atom' },
     { regex: /(?:setting|active|inactive1|inactive2|vfo|a|b|c|radio)\.\w+/, token: 'variable-2' },
@@ -115,7 +115,7 @@ const editor = CodeMirror.fromTextArea($('src'), { mode: 'nicfw', lineNumbers: t
 editor.getInputField().setAttribute('aria-label', 'Layout code');
 
 /* What can go at the cursor */
-const ELEMENTS = ['text', 'icon', 'box', 'circle', 'bar', 'meter', 'row', 'area', 'if'];
+const ELEMENTS = ['text', 'icon', 'box', 'circle', 'line', 'bar', 'meter', 'row', 'area', 'if'];
 const roles = UI.ROLES.slice(1);
 function hint(cm) {
   const cur = cm.getCursor(), left = cm.getRange({ line: 0, ch: 0 }, cur), word = /[\w.#]*$/.exec(left)[0];
@@ -385,7 +385,7 @@ across.addEventListener('change', settle);
 const code = list => list.map(s => `<code>${esc(s)}</code>`).join(', ');
 const table = rows => `<table>${rows.map(([a, b]) => `<tr><th scope="row"><code>${a}</code></th><td>${b}</td></tr>`).join('')}</table>`;
 $('help').innerHTML = `<h2>Keys</h2>${table([['Ctrl+Space', 'List what can go at the cursor'], ['Ctrl+Z', 'Undo'], ['Ctrl+F', 'Search'], ['Ctrl+S', 'Save the layout as a file'], ['Ctrl+/', 'Turn lines into comments and back']])}
-<h2>Elements and their properties</h2>${table(['text', 'icon', 'row', 'box', 'circle', 'bar', 'meter', 'area'].map(k => [k, code(UI.PROPS[k])]))}
+<h2>Elements and their properties</h2>${table(['text', 'icon', 'row', 'box', 'circle', 'line', 'bar', 'meter', 'area'].map(k => [k, code(UI.PROPS[k])]))}
 <h2>Parts of a layout</h2>${table([['screen main { }', 'What is shown in one mode'], ['area top(active) { }', `Part of the screen for one VFO: ${code(roles)}`], ['view name(vfo) { }', 'A block to use again: <code>name(vfo) { y: 20; }</code>'], ['if (…) { } else { }', 'Tests with <code>==</code> <code>!=</code> <code>&lt;</code> <code>&gt;</code> <code>&amp;&amp;</code> <code>||</code> <code>!</code>'],
   ['font name { }', code(UI.PROPS.font)], ['color NAME = #40A0FF;', 'A colour of your own'], ['color name(vfo) { }', 'A colour for each state, then <code>default</code>'], ['setting name { }', `${code(UI.PROPS.setting)}. The type is ${code(['switch', 'choice', 'number', 'color'])}`]])}
 <h2>Values</h2>${table([['VFO', 'After <code>vfo.</code>, <code>active.</code>, <code>a.</code> and so on: ' + code([...UI.FIELDS, 'rx_frequency_part', 'tx_frequency_part'])], ['Radio', code(UI.GLOBALS)], ['Your settings', '<code>setting.name</code>']])}

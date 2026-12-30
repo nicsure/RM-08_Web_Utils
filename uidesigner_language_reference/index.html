@@ -45,7 +45,7 @@ img{max-width:100%;height:auto;border-radius:4px}
 <p><a href="../index.html">All web tools</a><a href="../uidesigner/index.html">Layout designer</a></p>
 <h1>nicFW RM-08 layout language reference</h1>
 </header>
-<nav aria-label="Contents"><details open><summary>Contents</summary><ul><li><a href="#the-style-of-the-language">The style of the language</a></li><li><a href="#text-boxes-and-circles">Text, boxes and circles</a></li><li><a href="#icons">Icons</a></li><li><a href="#transmit-power-levels">Transmit power levels</a></li><li><a href="#text-width-and-scrolling">Text width and scrolling</a></li><li><a href="#vfo-values-and-global-values">VFO values and global values</a></li><li><a href="#frequencies-whole-or-in-parts">Frequencies, whole or in parts</a></li><li><a href="#vfo-areas">VFO areas</a></li><li><a href="#choosing-what-to-show-with-if">Choosing what to show with if</a></li><li><a href="#group-mode">Group mode</a></li><li><a href="#user-settings-and-the-layout-menu">User settings and the Layout menu</a></li><li><a href="#signal-meter-and-the-settings-in-every-layout">Signal meter and the settings in every layout</a></li><li><a href="#signal-strength">Signal strength</a></li><li><a href="#several-meters-at-once">Several meters at once</a></li><li><a href="#tone-monitor">Tone Monitor</a></li><li><a href="#tuning-step">Tuning step</a></li><li><a href="#colours-that-follow-radio-state">Colours that follow radio state</a></li><li><a href="#redrawing-only-what-a-change-affects">Redrawing only what a change affects</a></li><li><a href="#from-text-to-screen">From text to screen</a></li><li><a href="#size-and-speed">Size and speed</a></li><li><a href="#open-questions">Open questions</a></li></ul></details></nav>
+<nav aria-label="Contents"><details open><summary>Contents</summary><ul><li><a href="#the-style-of-the-language">The style of the language</a></li><li><a href="#text-boxes-circles-and-lines">Text, boxes, circles and lines</a></li><li><a href="#icons">Icons</a></li><li><a href="#transmit-power-levels">Transmit power levels</a></li><li><a href="#text-width-and-scrolling">Text width and scrolling</a></li><li><a href="#vfo-values-and-global-values">VFO values and global values</a></li><li><a href="#frequencies-whole-or-in-parts">Frequencies, whole or in parts</a></li><li><a href="#vfo-areas">VFO areas</a></li><li><a href="#choosing-what-to-show-with-if">Choosing what to show with if</a></li><li><a href="#group-mode">Group mode</a></li><li><a href="#user-settings-and-the-layout-menu">User settings and the Layout menu</a></li><li><a href="#signal-meter-and-the-settings-in-every-layout">Signal meter and the settings in every layout</a></li><li><a href="#signal-strength">Signal strength</a></li><li><a href="#several-meters-at-once">Several meters at once</a></li><li><a href="#tone-monitor">Tone Monitor</a></li><li><a href="#tuning-step">Tuning step</a></li><li><a href="#colours-that-follow-radio-state">Colours that follow radio state</a></li><li><a href="#redrawing-only-what-a-change-affects">Redrawing only what a change affects</a></li><li><a href="#from-text-to-screen">From text to screen</a></li><li><a href="#size-and-speed">Size and speed</a></li><li><a href="#open-questions">Open questions</a></li></ul></details></nav>
 <main>
 <p>Layouts are written in a language that reads like C. A web page or PC tool turns the text into compact data, and the radio draws from that data. Two sample screens with their settings come to 2,737 bytes.</p>
 <p>This is a draft. A PC prototype runs everything below using the real nicFW font and text code, and nothing has been added to the firmware yet.</p>
@@ -61,12 +61,12 @@ text {
 </code></pre>
 <ul>
 <li>Blocks use braces, and every value is a named property ending in a semicolon. Properties can be in any order, and <code>x</code> and <code>y</code> are 0 if left out.</li>
-<li>The elements so far are <code>text</code>, <code>icon</code>, <code>row</code>, <code>box</code>, <code>circle</code>, <code>bar</code> and <code>meter</code>.</li>
+<li>The elements so far are <code>text</code>, <code>icon</code>, <code>row</code>, <code>box</code>, <code>circle</code>, <code>line</code>, <code>bar</code> and <code>meter</code>.</li>
 <li><code>value</code> can join pieces with <code>+</code>, such as <code>"Ch " + vfo.channel_number</code>. <code>decimals</code> sets the decimal places.</li>
 <li>A <code>font</code> names a height, width and weight. An element can instead set <code>font_height</code>, <code>font_width</code> and <code>font_weight</code> itself.</li>
 <li><code>//</code> and <code>/* */</code> are comments.</li>
 </ul>
-<h2 id="text-boxes-and-circles">Text, boxes and circles</h2>
+<h2 id="text-boxes-circles-and-lines">Text, boxes, circles and lines</h2>
 <pre><code>text   { x: 24; y: 140; font: small; value: &quot;Frequency&quot;; }
 
 box    { x: 8; y: 8; width: 68; height: 44; fill: SKY; }
@@ -75,12 +75,19 @@ box    { x: 8; y: 130; width: 304; height: 100; corner: 14;
 
 circle { x: 122; y: 88; radius: 26; outline: SKY; line_width: 2; }
 circle { x: 280; y: 88; radius: 20; fill: lamp(active); outline: WHITE; line_width: 2; }
+
+line   { x: 98; y: 42; x2: 146; y2: 18; line_width: 3; color: ORANGE; }
+line   { x: 24; y: 164; x2: 224; y2: 164; color: lamp(active); }
 </code></pre>
 <ul>
 <li><strong>Literal text</strong> goes in quotes, alone or joined to live values.</li>
 <li><strong>Boxes and circles</strong> take a <code>fill</code>, an <code>outline</code> or both. An outline can have any <code>line_width</code>, and is 1 pixel wide if none is given.</li>
 <li><strong>Colours</strong> can come from colour functions and settings, as with text. Here <code>lamp</code> is a colour function, so the circle works as a status lamp.</li>
 <li><strong>A box’s</strong> <code>x</code> and <code>y</code> are its top left corner, and <code>corner</code> rounds its corners. <strong>A circle’s</strong> are its centre.</li>
+<li><strong>A line</strong> goes from <code>x</code>, <code>y</code> to <code>x2</code>, <code>y2</code>, at any angle. It needs a <code>color</code>, and <code>line_width</code> is 1 to 50, or 1 if none is given.</li>
+<li><strong>Level and upright lines</strong> are sharp and have square ends. All other lines have smooth edges and round ends.</li>
+<li><strong>Both ends of a line</strong> must be on the screen. In an area or view, both are counted from its top left corner.</li>
+<li><strong>A line covers what is written before it</strong>, so it can mark a point on a meter. The designer warns when a text or meter written after a line touches it.</li>
 </ul>
 <p>The prototype drew this screen while receiving and on transmit. The TX badge is a box and text inside an <code>if</code>.</p>
 <p><img loading="lazy" alt="Boxes and circles, filled, outlined and both, with a round lamp and a rounded panel that turn from green to red on transmit" src="images/image-de9e727ab7132436.png" /></p>
@@ -629,7 +636,7 @@ text { color: rxfreq_col(vfo); value: vfo.rx_frequency; }
 <li><strong>The function is told which VFO to look at.</strong> One function then serves both VFOs, each with its own colour.</li>
 <li><strong>The item names its function</strong> wherever a fixed colour could go: text, background, bar or box.</li>
 </ul>
-<p>The prototype drew these states for the upper VFO: squelch closed, squelch open, scanning, and scan monitor, taken here to mean stopped on a signal. So far it supports colour functions on text, boxes and circles.</p>
+<p>The prototype drew these states for the upper VFO: squelch closed, squelch open, scanning, and scan monitor, taken here to mean stopped on a signal. So far it supports colour functions on text, boxes, circles and lines.</p>
 <p><img loading="lazy" alt="Two-VFO screen with the upper frequency in white, green, blue and purple, and the unused VFO in grey" src="images/image-1ca06ea91e605e43.png" /></p>
 <p>Font width and height map onto the firmware’s text code as size = height and aspect = width ÷ height. Height covers the full letter range including tails, so capitals are about two thirds of it.</p>
 <p>New states can be added at any time. Each gets a permanent number, so existing layouts keep working and their <code>default</code> colour covers a state they don’t know about.</p>

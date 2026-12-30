@@ -21,12 +21,12 @@ text {
 ```
 
 - Blocks use braces, and every value is a named property ending in a semicolon. Properties can be in any order, and `x` and `y` are 0 if left out.
-- The elements so far are `text`, `icon`, `row`, `box`, `circle`, `bar` and `meter`.
+- The elements so far are `text`, `icon`, `row`, `box`, `circle`, `line`, `bar` and `meter`.
 - `value` can join pieces with `+`, such as `"Ch " + vfo.channel_number`. `decimals` sets the decimal places.
 - A `font` names a height, width and weight. An element can instead set `font_height`, `font_width` and `font_weight` itself.
 - `//` and `/* */` are comments.
 
-## Text, boxes and circles
+## Text, boxes, circles and lines
 
 ```
 text   { x: 24; y: 140; font: small; value: "Frequency"; }
@@ -37,12 +37,19 @@ box    { x: 8; y: 130; width: 304; height: 100; corner: 14;
 
 circle { x: 122; y: 88; radius: 26; outline: SKY; line_width: 2; }
 circle { x: 280; y: 88; radius: 20; fill: lamp(active); outline: WHITE; line_width: 2; }
+
+line   { x: 98; y: 42; x2: 146; y2: 18; line_width: 3; color: ORANGE; }
+line   { x: 24; y: 164; x2: 224; y2: 164; color: lamp(active); }
 ```
 
 - **Literal text** goes in quotes, alone or joined to live values.
 - **Boxes and circles** take a `fill`, an `outline` or both. An outline can have any `line_width`, and is 1 pixel wide if none is given.
 - **Colours** can come from colour functions and settings, as with text. Here `lamp` is a colour function, so the circle works as a status lamp.
 - **A box’s** `x` and `y` are its top left corner, and `corner` rounds its corners. **A circle’s** are its centre.
+- **A line** goes from `x`, `y` to `x2`, `y2`, at any angle. It needs a `color`, and `line_width` is 1 to 50, or 1 if none is given.
+- **Level and upright lines** are sharp and have square ends. All other lines have smooth edges and round ends.
+- **Both ends of a line** must be on the screen. In an area or view, both are counted from its top left corner.
+- **A line covers what is written before it**, so it can mark a point on a meter. The designer warns when a text or meter written after a line touches it.
 
 The prototype drew this screen while receiving and on transmit. The TX badge is a box and text inside an `if`.
 
@@ -427,7 +434,7 @@ color: voltage < setting.low_voltage ? RED : AMBER;
 - **The function is told which VFO to look at.** One function then serves both VFOs, each with its own colour.
 - **The item names its function** wherever a fixed colour could go: text, background, bar or box.
 
-The prototype drew these states for the upper VFO: squelch closed, squelch open, scanning, and scan monitor, taken here to mean stopped on a signal. So far it supports colour functions on text, boxes and circles.
+The prototype drew these states for the upper VFO: squelch closed, squelch open, scanning, and scan monitor, taken here to mean stopped on a signal. So far it supports colour functions on text, boxes, circles and lines.
 
 ![Two-VFO screen with the upper frequency in white, green, blue and purple, and the unused VFO in grey](images/image-1ca06ea91e605e43.png)
 
