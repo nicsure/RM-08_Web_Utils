@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<!--
+  Stock radio backup and restore for the Radtel RM-08
+  Copyright (C) 2026 Marcus Dudley
+
+  This program is free software: you can redistribute it and/or modify
+  it under the terms of the GNU General Public License as published by
+  the Free Software Foundation, version 3 of the License.
+
+  This program is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+  GNU General Public License for more details.
+
+  You should have received a copy of the GNU General Public License
+  along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+  SPDX-License-Identifier: GPL-3.0-only
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RM-08 backup and restore</title>
+<style>
+:root{color-scheme:light dark;--bg:#f3f4f1;--panel:#fff;--ink:#1c211d;--dim:#5b645d;--line:#cfd5cf;--go:#1f6b43;--goink:#fff;--bad:#a8281c;--track:#dfe4df}
+@media(prefers-color-scheme:dark){:root{--bg:#151917;--panel:#1e2421;--ink:#e6ebe7;--dim:#9ba69e;--line:#37403a;--go:#6fcf97;--goink:#0d1a12;--bad:#ff9384;--track:#323a35}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:40rem;margin:0 auto;padding:2rem 1rem 3rem}
+h1{font-size:1.6rem;line-height:1.2;margin:0 0 .3rem}
+h2{font-size:1.05rem;margin:0 0 .4rem}
+p{margin:0 0 .6rem}
+.dim{color:var(--dim)}
+section{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:1rem;margin-top:1rem}
+section>:last-child{margin-bottom:0}
+input[type=file]{font:inherit;max-width:100%}
+button{font:inherit;font-weight:600;border:0;border-radius:5px;padding:.6rem 1.2rem;background:var(--go);color:var(--goink);cursor:pointer}
+button.plain{background:none;color:inherit;border:1px solid var(--dim)}
+button:disabled{opacity:.45;cursor:not-allowed}
+:focus-visible{outline:3px solid var(--go);outline-offset:2px}
+progress{display:block;width:100%;height:14px;margin:1rem 0 .5rem;accent-color:var(--go);background:var(--track)}
+.msg{overflow-wrap:anywhere}
+.bad{color:var(--bad);font-weight:600}
+.good{color:var(--go);font-weight:600}
+code,pre{font-family:ui-monospace,Consolas,monospace;font-size:.88em}
+pre{overflow-x:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg);padding:.6rem;border-radius:4px;margin:0 0 .6rem}
+summary{cursor:pointer;font-weight:600}
+details>:nth-child(2){margin-top:.6rem}
+ul{margin:0 0 .6rem;padding-left:1.2rem}
+a{color:var(--go)}
+[hidden]{display:none}
+</style>
+</head>
+<body>
+<main>
+<h1>Back up or restore a stock RM-08</h1>
+<p class="dim">Make a backup before you install nicFW. It stays on this computer: nothing is uploaded.</p>
+
+<section id="unsupported" hidden>
+<p class="bad">This browser can't talk to the radio.</p>
+<p id="unsupportedWhy"></p>
+</section>
+
+<section>
+<h2>What gets saved</h2>
+<ul>
+<li>The storage flash: channels, settings, calibration, fonts and voice prompts.</li>
+<li>The factory bootloader.</li>
+<li>The icons and graphics in the second half of the processor's flash.</li>
+</ul>
+<p>The stock firmware itself is <b>not</b> saved, because the backup firmware takes its place. Get Radtel's stock firmware file (<code>.binX</code>) before you start if you want to go back to it.</p>
+</section>
+
+<section>
+<h2>1. Flash the backup firmware</h2>
+<p>Download <a href="../nicfw-rm08-backup-restore.binX" download>nicfw-rm08-backup-restore.binX</a> and install it with the <a href="../webflasher/index.html" target="_blank">firmware flasher</a>. Making a backup only reads the radio's memories.</p>
+</section>
+
+<section>
+<h2>2. Back up</h2>
+<p>When the radio's screen says <b>Ready</b>, press the button and pick <b>nicFW RM-08 backup</b> or the new COM port in your browser's list. It takes a minute or so.</p>
+<p><button id="backup">Back up radio</button></p>
+<progress id="bar" max="100" value="0" aria-label="Backup progress" hidden></progress>
+<p id="status" class="msg" role="status"></p>
+<p id="warnings" class="msg bad" role="status" hidden></p>
+<p id="again" hidden><button id="save" class="plain">Save the file again</button></p>
+</section>
+
+<section>
+<h2>3. Keep the file safe</h2>
+<p>The backup belongs to this one radio. Its calibration and its processor's key don't suit any other, so make a backup of each radio you own.</p>
+<p>Don't share the file. It holds your channels and settings, and a key that is unique to your radio.</p>
+<p>Then use the <a href="../webflasher/index.html" target="_blank">firmware flasher</a> to install nicFW, or Radtel's stock file to go back.</p>
+</section>
+
+<section>
+<h2>Restore a backup</h2>
+<p>This puts back the storage flash and the icons from a backup of the same radio. Anything saved in the storage flash since then is lost, including nicFW's channels and settings.</p>
+<p>The bootloader is never written. To go back to stock completely, restore first, then flash Radtel's stock firmware.</p>
+<p>The radio needs the backup firmware from step 1, with <b>Ready</b> on its screen.</p>
+<p><label for="zip">Backup file (<code>.zip</code>)</label><br><input type="file" id="zip" accept=".zip"></p>
+<p id="zipMsg" class="msg" role="status"></p>
+<p><button id="compare" disabled>Compare with radio</button></p>
+<progress id="rbar" max="100" value="0" aria-label="Restore progress" hidden></progress>
+<p id="rstatus" class="msg" role="status"></p>
+<p id="confirm" hidden><button id="write">Write to radio</button> <button id="cancel" class="plain">Cancel</button></p>
+</section>
+
+<section>
+<details>
+<summary>If something goes wrong</summary>
+<p><b>The radio isn't in the list.</b> Check that its screen says <b>Ready</b>. If it says <b>Connect USB</b>, try another cable: some only carry power.</p>
+<p><b>The port can't be opened.</b> Close any other program that uses it, such as a terminal. On Linux your account may need to be in the <code>dialout</code> group.</p>
+<p><b>The backup stopped part way.</b> Nothing on the radio has changed. Press the button again.</p>
+<p><b>A restore stopped part way.</b> Don't flash other firmware yet. Switch the radio off and on, then restore again. It carries on with whatever is still different.</p>
+</details>
+<details>
+<summary>Log</summary>
+<pre id="log">Nothing yet.</pre>
+</details>
+</section>
+</main>
+
+<script>
+"use strict";
+// Talks to the nicFW RM-08 backup firmware over its USB COM port. The messages are
+// described in that firmware's backup.h. All numbers are little endian.
+const VID = 0x2E3C, PID = 0x4E42;
+const BACKUP_ONLY = 1, WITH_RESTORE = 2; // firmware versions
+const CMD_INFO = 1, CMD_READ = 2, CMD_CRC = 3, CMD_DONE = 4, CMD_LOAD = 5, CMD_WRITE = 6;
+const HEAD = 12, BLOCK = 1024, CHECK = 65536, SECTOR = 4096;
+const BOOT = 0, ICONS = 1, SPI = 2;
+const FILES = ["bootloader_08000000.bin", "icons_08080000.bin", "spi_flash.bin"];
+const LABELS = ["the bootloader", "the icons", "the storage flash"];
+const CALIBRATION = [0xF000, 0xF3C0];
+
+const $ = id => document.getElementById(id);
+let busy = false, saved = null, loaded = null;
+
+const CRC_TABLE = new Uint32Array(256).map((_, n) => {
+  for (let k = 0; k < 8; k++) n = n & 1 ? n >>> 1 ^ 0xEDB88320 : n >>> 1;
+  return n;
+});
+function crc32(bytes) {
+  let crc = ~0;
+  for (let i = 0; i < bytes.length; i++) crc = CRC_TABLE[(crc ^ bytes[i]) & 0xFF] ^ crc >>> 8;
+  return ~crc >>> 0;
+}
+const hex = (n, digits = 8) => n.toString(16).toUpperCase().padStart(digits, "0");
+const view = b => new DataView(b.buffer, b.byteOffset, b.byteLength);
+
+function log(text) {
+  const el = $("log"), line = new Date().toLocaleTimeString() + "  " + text;
+  el.textContent = el.textContent === "Nothing yet." ? line : el.textContent + "\n" + line;
+}
+
+function show(el, text, kind = "") {
+  el.textContent = text;
+  el.className = "msg " + kind;
+}
+
+class Link {
+  constructor(port) {
+    this.port = port;
+    this.data = new Uint8Array(0);
+    this.number = 0;
+    this.gone = false;
+    this.wake = null;
+  }
+  async open() {
+    await this.port.open({ baudRate: 115200, bufferSize: 16384 });
+    try { await this.port.setSignals({ dataTerminalReady: true }); } catch {}
+    this.reader = this.port.readable.getReader();
+    this.writer = this.port.writable.getWriter();
+    this.pump = this.receive();
+  }
+  async receive() {
+    try {
+      for (;;) {
+        const { value, done } = await this.reader.read();
+        if (done) break;
+        const all = new Uint8Array(this.data.length + value.length);
+        all.set(this.data);
+        all.set(value, this.data.length);
+        this.data = all;
+        this.wake?.();
+      }
+    } catch (e) { log(`Connection ended: ${e.message}`); }
+    this.gone = true;
+    this.wake?.();
+  }
+  async close() {
+    try { await this.reader?.cancel(); } catch {}
+    await this.pump;
+    try { this.reader?.releaseLock(); } catch {}
+    try { this.writer?.releaseLock(); } catch {}
+    try { await this.port.close(); } catch {}
+  }
+  // Takes the next complete, undamaged answer out of the received data, or null.
+  take() {
+    for (;;) {
+      const d = this.data;
+      let i = 0;
+      while (i + 4 <= d.length && !(d[i] === 0x4E && d[i + 1] === 0x42 && d[i + 2] === 0x41 && d[i + 3] === 0x31)) i++;
+      this.data = d.subarray(i);
+      if (this.data.length < HEAD) return null;
+      const v = view(this.data), length = v.getUint32(8, true);
+      if (length > BLOCK) { this.data = this.data.subarray(1); continue; }
+      if (this.data.length < HEAD + length + 4) return null;
+      if (crc32(this.data.subarray(0, HEAD + length)) !== v.getUint32(HEAD + length, true)) {
+        log("A damaged message was ignored");
+        this.data = this.data.subarray(1);
+        continue;
+      }
+      const answer = { cmd: this.data[4], status: this.data[5], number: v.getUint16(6, true), data: this.data.slice(HEAD, HEAD + length) };
+      this.data = this.data.subarray(HEAD + length + 4);
+      return answer;
+    }
+  }
+  async answer(cmd, number, ms) {
+    const until = performance.now() + ms;
+    for (;;) {
+      for (let a; (a = this.take());) if (a.cmd === cmd && a.number === number) return a;
+      if (this.gone) throw new Error("The radio disconnected.");
+      const left = until - performance.now();
+      if (left <= 0) return null;
+      await new Promise(done => {
+        const t = setTimeout(done, left);
+        this.wake = () => { clearTimeout(t); done(); };
+      });
+      this.wake = null;
+    }
+  }
+  // Asks until an answer comes. Returns its data.
+  async ask(cmd, area = 0, offset = 0, length = 0, { data = null, ms = 1500 } = {}) {
+    for (let t = 1; t <= 5; t++) {
+      this.number = this.number + 1 & 0xFFFF;
+      const q = new Uint8Array(data ? 24 + data.length : 20), v = view(q);
+      q.set([0x4E, 0x42, 0x51, 0x31, cmd, area]);
+      v.setUint16(6, this.number, true);
+      v.setUint32(8, offset, true);
+      v.setUint32(12, length, true);
+      v.setUint32(16, crc32(q.subarray(0, 16)), true);
+      if (data) {
+        q.set(data, 20);
+        v.setUint32(20 + data.length, crc32(data), true);
+      }
+      // A write can wait for ever if the radio has stopped listening.
+      const sent = await Promise.race([
+        this.writer.write(q).then(() => true, () => false),
+        new Promise(done => setTimeout(done, 3000, false))
+      ]);
+      if (!sent) throw new Error("The connection to the radio was lost.");
+      const a = await this.answer(cmd, this.number, ms);
+      if (a && a.status === 0) return a.data;
+      if (a && a.status === 4) throw new Error(`The radio couldn't write ${LABELS[area]} at ${hex(offset, 6)}.`);
+      if (a) throw new Error(`The radio refused a request (command ${cmd}, status ${a.status}).`);
+      log(`No answer to command ${cmd}, area ${area}, offset ${hex(offset, 6)}, try ${t}`);
+    }
+    throw new Error("The radio isn't answering.");
+  }
+}
+
+async function readInfo(link) {
+  const d = await link.ask(CMD_INFO), v = view(d);
+  const version = v.getUint32(0, true);
+  if (version !== BACKUP_ONLY && version !== WITH_RESTORE) throw new Error("The backup firmware on the radio doesn't match this page. Flash the one from step 1.");
+  return {
+    version,
+    spiId: v.getUint32(4, true),
+    clockFaults: v.getUint32(8, true),
+    uid: [...d.subarray(12, 24)].map(b => hex(b, 2)).join(""),
+    areas: [0, 1, 2].map(n => ({ start: v.getUint32(24 + n * 8, true), size: v.getUint32(28 + n * 8, true) }))
+  };
+}
+
+// Reads one area. Each 64 KB is then checked against a second reading made by the radio.
+async function readArea(link, area, size, onBytes) {
+  const out = new Uint8Array(size);
+  for (let base = 0; base < size; base += CHECK) {
+    const part = out.subarray(base, Math.min(base + CHECK, size));
+    for (let t = 1; ; t++) {
+      for (let i = 0; i < part.length; i += BLOCK) {
+        const want = Math.min(BLOCK, part.length - i);
+        const d = await link.ask(CMD_READ, area, base + i, want);
+        if (d.length !== want) throw new Error("The radio sent the wrong amount of data.");
+        part.set(d, i);
+        if (t === 1) onBytes(want);
+      }
+      const again = view(await link.ask(CMD_CRC, area, base, part.length)).getUint32(0, true);
+      if (again === crc32(part)) break;
+      log(`Area ${area}, ${hex(base, 6)}: two readings differ, try ${t}`);
+      if (t === 3) throw new Error(`The radio reads ${LABELS[area]} differently each time, so the backup can't be trusted.`);
+    }
+  }
+  return out;
+}
+
+const blank = d => d.every(b => b === 0xFF) || d.every(b => b === 0);
+
+// Things that are wrong with the contents, though they were read correctly.
+function findProblems(parts) {
+  const problems = [], v = view(parts[BOOT]);
+  const sp = v.getUint32(0, true), reset = v.getUint32(4, true);
+  if ((sp & 0x2FFE0000) !== 0x20000000 || !(reset & 1) || reset < 0x08000000 || reset >= 0x08004000)
+    problems.push("The bootloader doesn't look like a program.");
+  if (blank(parts[ICONS])) problems.push("The icon area is empty.");
+  if (blank(parts[SPI])) problems.push("The storage flash is empty.");
+  else if (blank(parts[SPI].subarray(...CALIBRATION))) problems.push("The calibration part of the storage flash is empty.");
+  return problems;
+}
+
+// A zip file without compression.
+function makeZip(files, date) {
+  const enc = new TextEncoder(), chunks = [], central = [];
+  const time = date.getHours() << 11 | date.getMinutes() << 5 | date.getSeconds() >> 1;
+  const day = date.getFullYear() - 1980 << 9 | date.getMonth() + 1 << 5 | date.getDate();
+  let offset = 0;
+  for (const { name, data } of files) {
+    const n = enc.encode(name), common = new Uint8Array(26), c = view(common);
+    c.setUint16(0, 20, true);
+    c.setUint16(6, time, true);
+    c.setUint16(8, day, true);
+    c.setUint32(10, crc32(data), true);
+    c.setUint32(14, data.length, true);
+    c.setUint32(18, data.length, true);
+    c.setUint16(22, n.length, true);
+    chunks.push(Uint8Array.of(0x50, 0x4B, 3, 4), common, n, data);
+    const tail = new Uint8Array(14);
+    view(tail).setUint32(10, offset, true);
+    central.push(Uint8Array.of(0x50, 0x4B, 1, 2, 20, 0), common, tail, n);
+    offset += 30 + n.length + data.length;
+  }
+  const size = central.reduce((s, c) => s + c.length, 0);
+  const end = new Uint8Array(22), e = view(end);
+  end.set([0x50, 0x4B, 5, 6]);
+  e.setUint16(8, files.length, true);
+  e.setUint16(10, files.length, true);
+  e.setUint32(12, size, true);
+  e.setUint32(16, offset, true);
+  return new Blob([...chunks, ...central, end], { type: "application/zip" });
+}
+
+function makeBackup(info, parts, problems) {
+  const now = new Date(), two = n => String(n).padStart(2, "0");
+  const day = `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
+  const time = `${two(now.getHours())}:${two(now.getMinutes())}:${two(now.getSeconds())}`;
+  const text = [
+    "Radtel RM-08 stock backup",
+    `Made:           ${day} ${time}`,
+    `Processor ID:   ${info.uid}`,
+    `Storage chip:   ${hex(info.spiId, 6)}`,
+    "",
+    "This backup belongs to this one radio. Keep it private: it holds the",
+    "radio's own key, channels and settings.",
+    "",
+    ...parts.map((d, n) => `${FILES[n].padEnd(25)}start ${hex(info.areas[n].start)}  size ${hex(d.length)}  CRC32 ${hex(crc32(d))}`),
+    ...(problems.length ? ["", "WARNINGS", ...problems] : []),
+    ""
+  ].join("\r\n");
+  const files = parts.map((data, n) => ({ name: FILES[n], data }));
+  files.push({ name: "backup.txt", data: new TextEncoder().encode(text) });
+  return {
+    name: `RM-08-backup-${info.uid.slice(-6)}-${day}-${two(now.getHours())}${two(now.getMinutes())}.zip`,
+    blob: makeZip(files, now)
+  };
+}
+
+function save({ name, blob }) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+
+async function inflate(bytes) {
+  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+// Name (without folders) to contents. Handles plain and deflated files, in case the
+// backup was unpacked and zipped again.
+async function readZip(bytes) {
+  const v = view(bytes), files = new Map();
+  let end = bytes.length - 22;
+  while (end >= 0 && v.getUint32(end, true) !== 0x06054B50) end--;
+  if (end < 0) throw new Error("not a zip file");
+  let at = v.getUint32(end + 16, true);
+  for (let n = v.getUint16(end + 10, true); n > 0; n--) {
+    if (v.getUint32(at, true) !== 0x02014B50) throw new Error("damaged zip file");
+    const method = v.getUint16(at + 10, true), crc = v.getUint32(at + 16, true);
+    const packed = v.getUint32(at + 20, true), size = v.getUint32(at + 24, true);
+    const nameLength = v.getUint16(at + 28, true), local = v.getUint32(at + 42, true);
+    const name = new TextDecoder().decode(bytes.subarray(at + 46, at + 46 + nameLength)).split("/").pop();
+    at += 46 + nameLength + v.getUint16(at + 30, true) + v.getUint16(at + 32, true);
+    if (name !== "backup.txt" && !FILES.includes(name)) continue;
+    if (files.has(name)) throw new Error(`${name} is in it twice`);
+    const start = local + 30 + v.getUint16(local + 26, true) + v.getUint16(local + 28, true);
+    const raw = bytes.slice(start, start + packed);
+    if (method !== 0 && method !== 8) throw new Error("unknown compression");
+    const data = method ? await inflate(raw) : raw;
+    if (data.length !== size || crc32(data) !== crc) throw new Error(`${name} is damaged`);
+    files.set(name, data);
+  }
+  return files;
+}
+
+// Checks a backup file as far as that goes without the radio.
+async function readBackup(file) {
+  let files;
+  try { files = await readZip(new Uint8Array(await file.arrayBuffer())); }
+  catch (e) { throw new Error(`This isn't a good backup file (${e.message}).`); }
+  for (const name of [...FILES, "backup.txt"])
+    if (!files.has(name)) throw new Error(`This isn't a backup made by this page. It has no ${name}.`);
+  const text = new TextDecoder().decode(files.get("backup.txt"));
+  const uid = text.match(/^Processor ID:\s+([0-9A-F]{24})\s*$/m)?.[1];
+  if (!uid) throw new Error("The backup doesn't say which radio it belongs to.");
+  const parts = FILES.map(name => files.get(name));
+  parts.forEach((d, n) => {
+    const line = text.split(/\r?\n/).find(l => l.startsWith(FILES[n] + " "));
+    const m = line?.match(/size ([0-9A-F]{8})  CRC32 ([0-9A-F]{8})/);
+    if (!m || parseInt(m[1], 16) !== d.length || parseInt(m[2], 16) !== crc32(d))
+      throw new Error(`${FILES[n]} isn't the file that was backed up. It has been changed.`);
+  });
+  const problems = findProblems(parts);
+  if (problems.length) throw new Error(`This backup can't be restored. ${problems.join(" ")}`);
+  return { uid, parts, made: text.match(/^Made:\s+(.+?)\s*$/m)?.[1] ?? "at an unknown time" };
+}
+
+// The sectors that differ between the radio and the backup.
+async function findDifferences(link, parts, onPercent) {
+  const same = async (area, offset, length) =>
+    view(await link.ask(CMD_CRC, area, offset, length)).getUint32(0, true) === crc32(parts[area].subarray(offset, offset + length));
+  const areas = [ICONS, SPI], total = areas.reduce((s, a) => s + parts[a].length, 0), found = [];
+  let done = 0;
+  for (const area of areas) {
+    for (let base = 0; base < parts[area].length; base += CHECK) {
+      if (!await same(area, base, CHECK))
+        for (let at = base; at < base + CHECK; at += SECTOR)
+          if (!await same(area, at, SECTOR)) found.push({ area, offset: at });
+      done += CHECK;
+      onPercent(Math.floor(100 * done / total));
+    }
+  }
+  return found;
+}
+
+async function writeSectors(link, parts, sectors, onPercent) {
+  for (let n = 0; n < sectors.length; n++) {
+    const { area, offset } = sectors[n], data = parts[area].subarray(offset, offset + SECTOR);
+    for (let i = 0; i < SECTOR; i += BLOCK)
+      await link.ask(CMD_LOAD, 0, i, BLOCK, { data: data.subarray(i, i + BLOCK) });
+    // The radio skips a sector that is already right, so asking again does no harm.
+    await link.ask(CMD_WRITE, area, offset, crc32(data), { ms: 10000 });
+    onPercent(Math.floor(100 * (n + 1) / sectors.length));
+  }
+}
+
+async function backup(link) {
+  const info = await readInfo(link);
+  log(`Processor ${info.uid}, storage chip ${hex(info.spiId, 6)}, clock faults ${info.clockFaults}`);
+  if (!info.areas[SPI].size) throw new Error(`The radio can't find its storage flash (chip ID ${hex(info.spiId, 6)}).`);
+  const total = info.areas.reduce((s, a) => s + a.size, 0), parts = [];
+  let done = 0;
+  for (let n = 0; n < info.areas.length; n++) {
+    parts.push(await readArea(link, n, info.areas[n].size, bytes => {
+      done += bytes;
+      const pc = Math.floor(100 * done / total);
+      if ($("bar").value === pc && !$("bar").hidden) return;
+      $("bar").hidden = false;
+      $("bar").value = pc;
+      show($("status"), `Reading ${LABELS[n]}, ${pc}% done.`);
+    }));
+    log(`${FILES[n]}: ${parts[n].length} bytes, CRC32 ${hex(crc32(parts[n]))}`);
+  }
+  return { info, parts };
+}
+
+// Sets the buttons: nothing can be started while something is running.
+function refresh() {
+  $("backup").disabled = busy || !navigator.serial;
+  $("zip").disabled = busy;
+  $("compare").disabled = busy || !loaded || !navigator.serial;
+}
+
+// Connects, runs work(link) and shows how it ended in the given status line.
+async function withRadio(status, bar, work, failed) {
+  let link = null, lock = null;
+  busy = true;
+  refresh();
+  bar.hidden = true;
+  bar.value = 0;
+  show(status, "");
+  try {
+    let port;
+    try { port = await navigator.serial.requestPort({ filters: [{ usbVendorId: VID, usbProductId: PID }] }); }
+    catch (e) {
+      if (e.name !== "NotFoundError") throw e;
+      show(status, "No radio was chosen.");
+      return;
+    }
+    link = new Link(port);
+    show(status, "Connecting…");
+    try { await link.open(); }
+    catch (e) {
+      log(`Open failed: ${e.message}`);
+      throw new Error("The port couldn't be opened. Close any other program that is using it, then try again.");
+    }
+    try { lock = await navigator.wakeLock?.request("screen"); } catch {}
+    const t0 = performance.now();
+    await work(link);
+    log(`Finished in ${((performance.now() - t0) / 1000).toFixed(1)} s`);
+  } catch (e) {
+    log(`Stopped: ${e.message}`);
+    show(status, `${e.message} ${failed()}`, "bad");
+  } finally {
+    await link?.close();
+    try { await lock?.release(); } catch {}
+    busy = false;
+    refresh();
+  }
+}
+
+function progress(status, bar, text, pc) {
+  if (bar.value === pc && !bar.hidden && status.textContent.startsWith(text)) return;
+  bar.hidden = false;
+  bar.value = pc;
+  show(status, `${text}, ${pc}% done.`);
+}
+
+// Only for the message on the radio's screen.
+async function sayDone(link) {
+  try { await link.ask(CMD_DONE); } catch (e) { log(`At the end: ${e.message}`); }
+}
+
+$("backup").addEventListener("click", () => {
+  $("again").hidden = $("warnings").hidden = true;
+  return withRadio($("status"), $("bar"), async link => {
+    const { info, parts } = await backup(link);
+    const problems = findProblems(parts);
+    saved = makeBackup(info, parts, problems);
+    save(saved);
+    $("again").hidden = false;
+    if (problems.length) {
+      problems.forEach(log);
+      show($("status"), `Everything was read twice and matched. The file is ${saved.name}, in your downloads.`);
+      show($("warnings"), `But something looks wrong: ${problems.join(" ")} Keep the file, and ask for help before you go on.`, "bad");
+      $("warnings").hidden = false;
+      return;
+    }
+    show($("status"), `Done. Everything was read twice and matched. The file is ${saved.name}, in your downloads.`, "good");
+    await sayDone(link);
+  }, () => "No backup was saved, and nothing on the radio has changed.");
+});
+
+$("zip").addEventListener("change", async () => {
+  const file = $("zip").files[0];
+  loaded = null;
+  refresh();
+  show($("rstatus"), "");
+  show($("zipMsg"), "");
+  $("rbar").hidden = true;
+  if (!file) return;
+  try {
+    const b = await readBackup(file);
+    if ($("zip").files[0] !== file) return;
+    loaded = b;
+    show($("zipMsg"), `This backup is complete and undamaged. Made ${b.made}, radio ${b.uid.slice(-6)}.`, "good");
+    log(`Loaded ${file.name}, processor ${b.uid}`);
+  } catch (e) { show($("zipMsg"), e.message, "bad"); }
+  refresh();
+});
+
+// Waits for one of the two buttons. Also ends if the radio goes away.
+async function confirmed(link) {
+  $("confirm").hidden = false;
+  try {
+    return await new Promise((resolve, reject) => {
+      $("write").onclick = () => resolve(true);
+      $("cancel").onclick = () => resolve(false);
+      link.pump.then(() => reject(new Error("The radio disconnected.")));
+    });
+  } finally { $("confirm").hidden = true; }
+}
+
+$("compare").addEventListener("click", () => {
+  const { uid, parts } = loaded, status = $("rstatus"), bar = $("rbar");
+  let writing = false;
+  return withRadio(status, bar, async link => {
+    const info = await readInfo(link);
+    log(`Processor ${info.uid}, storage chip ${hex(info.spiId, 6)}, clock faults ${info.clockFaults}`);
+    if (info.version < WITH_RESTORE) throw new Error("The firmware on the radio can only make backups. Flash the one from step 1.");
+    if (info.uid !== uid) throw new Error(`This backup is from another radio (${uid.slice(-6)}, this one is ${info.uid.slice(-6)}). Its calibration doesn't suit this radio.`);
+    for (const a of [ICONS, SPI])
+      if (info.areas[a].size !== parts[a].length) throw new Error(`The size of ${LABELS[a]} doesn't match the backup.`);
+
+    const sectors = await findDifferences(link, parts, pc => progress(status, bar, "Comparing", pc));
+    const count = a => sectors.filter(s => s.area === a).length * SECTOR / 1024;
+    if (!sectors.length) {
+      show(status, "The radio already matches this backup. There is nothing to write.", "good");
+      await sayDone(link);
+      return;
+    }
+    show(status, `The radio differs from the backup: ${count(SPI)} KB of the storage flash and ${count(ICONS)} KB of the icons. Writing replaces them with the backup.`);
+    if (!await confirmed(link)) { show(status, "Cancelled. Nothing on the radio has changed."); return; }
+
+    writing = true;
+    log(`Writing ${sectors.length} sectors`);
+    bar.value = 0;
+    await writeSectors(link, parts, sectors, pc => progress(status, bar, "Writing. Don't switch off or unplug the radio", pc));
+    const left = await findDifferences(link, parts, pc => progress(status, bar, "Checking", pc));
+    if (left.length) throw new Error(`After writing, ${left.length * SECTOR / 1024} KB still differs from the backup.`);
+    show(status, "Done. The storage flash and the icons match the backup again.", "good");
+    await sayDone(link);
+  }, () => writing ? "The restore is incomplete. Restore again before you flash other firmware." : "Nothing on the radio has changed.");
+});
+
+$("save").addEventListener("click", () => save(saved));
+addEventListener("beforeunload", e => { if (busy) e.preventDefault(); });
+
+refresh();
+if (!navigator.serial) {
+  $("unsupported").hidden = false;
+  $("unsupportedWhy").textContent = isSecureContext
+    ? "Open this page in Chrome, Edge or another Chromium browser on a computer."
+    : "Browsers only allow this on a secure page. Open it from an https:// address.";
+}
+</script>
+</body>
+</html>
