@@ -146,6 +146,28 @@ The prototype drew “Coventry Repeater GB3CF” each way in a 220-pixel width. 
 - If the text changes, scrolling starts from the beginning.
 - Without a `width`, a text takes the room it needs, and `x` is its left edge, centre or right edge depending on `align`.
 
+## Text height and vertical alignment
+
+A text, icon or row can be given a `height`. It then owns a box that tall, starting at `y`, and `valign` puts the letters at its `top`, `middle` or `bottom`. Everything in the box that the letters don’t cover is blanked.
+
+```
+// a name in the middle of a 220 x 50 box
+text { x: 10; y: 60; width: 220; height: 50; align: center; valign: middle; value: vfo.channel_name; }
+
+// small digits at the top of a row instead of on the baseline
+row {
+  x: 4;  y: 42;  width: 312;  align: center;
+  text { font: freq; value: vfo.rx_frequency; decimals: 3; }
+  text { font: tail; height: 73; valign: top; value: vfo.rx_frequency_part; from: 4; to: 5; }
+}
+```
+
+- With a `width` as well, the box is always the full width and height. Without one, it is as wide as the text.
+- Without `valign`, the letters stay where they would be without a height: at the top, or on the shared baseline in a row.
+- In a row, the box of a text starts at the top of the row. The row itself can have a `height` and `valign` too, which move all its texts together.
+- The height has to be at least what the letters need. The designer gives the smallest number that works if it is too low.
+- A height is never needed just to keep the screen clean: texts and rows also clear what they leave behind without one.
+
 ## VFO values and global values
 
 Every live value is one of two types, and its name shows which.

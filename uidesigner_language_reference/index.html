@@ -45,7 +45,7 @@ img{max-width:100%;height:auto;border-radius:4px}
 <p><a href="../index.html">All web tools</a><a href="../uidesigner/index.html">Layout designer</a></p>
 <h1>nicFW RM-08 layout language reference</h1>
 </header>
-<nav aria-label="Contents"><details open><summary>Contents</summary><ul><li><a href="#the-style-of-the-language">The style of the language</a></li><li><a href="#text-boxes-circles-and-lines">Text, boxes, circles and lines</a></li><li><a href="#lines-that-turn">Lines that turn</a></li><li><a href="#icons">Icons</a></li><li><a href="#transmit-power-levels">Transmit power levels</a></li><li><a href="#text-width-and-scrolling">Text width and scrolling</a></li><li><a href="#vfo-values-and-global-values">VFO values and global values</a></li><li><a href="#frequencies-whole-or-in-parts">Frequencies, whole or in parts</a></li><li><a href="#vfo-areas">VFO areas</a></li><li><a href="#choosing-what-to-show-with-if">Choosing what to show with if</a></li><li><a href="#group-mode">Group mode</a></li><li><a href="#user-settings-and-the-layout-menu">User settings and the Layout menu</a></li><li><a href="#signal-meter-and-the-settings-in-every-layout">Signal meter and the settings in every layout</a></li><li><a href="#segments-of-different-heights">Segments of different heights</a></li><li><a href="#signal-strength">Signal strength</a></li><li><a href="#several-meters-at-once">Several meters at once</a></li><li><a href="#tone-monitor">Tone Monitor</a></li><li><a href="#tuning-step">Tuning step</a></li><li><a href="#colours-that-follow-radio-state">Colours that follow radio state</a></li><li><a href="#redrawing-only-what-a-change-affects">Redrawing only what a change affects</a></li><li><a href="#from-text-to-screen">From text to screen</a></li><li><a href="#size-and-speed">Size and speed</a></li><li><a href="#open-questions">Open questions</a></li></ul></details></nav>
+<nav aria-label="Contents"><details open><summary>Contents</summary><ul><li><a href="#the-style-of-the-language">The style of the language</a></li><li><a href="#text-boxes-circles-and-lines">Text, boxes, circles and lines</a></li><li><a href="#lines-that-turn">Lines that turn</a></li><li><a href="#icons">Icons</a></li><li><a href="#transmit-power-levels">Transmit power levels</a></li><li><a href="#text-width-and-scrolling">Text width and scrolling</a></li><li><a href="#text-height-and-vertical-alignment">Text height and vertical alignment</a></li><li><a href="#vfo-values-and-global-values">VFO values and global values</a></li><li><a href="#frequencies-whole-or-in-parts">Frequencies, whole or in parts</a></li><li><a href="#vfo-areas">VFO areas</a></li><li><a href="#choosing-what-to-show-with-if">Choosing what to show with if</a></li><li><a href="#group-mode">Group mode</a></li><li><a href="#user-settings-and-the-layout-menu">User settings and the Layout menu</a></li><li><a href="#signal-meter-and-the-settings-in-every-layout">Signal meter and the settings in every layout</a></li><li><a href="#segments-of-different-heights">Segments of different heights</a></li><li><a href="#signal-strength">Signal strength</a></li><li><a href="#several-meters-at-once">Several meters at once</a></li><li><a href="#tone-monitor">Tone Monitor</a></li><li><a href="#tuning-step">Tuning step</a></li><li><a href="#colours-that-follow-radio-state">Colours that follow radio state</a></li><li><a href="#redrawing-only-what-a-change-affects">Redrawing only what a change affects</a></li><li><a href="#from-text-to-screen">From text to screen</a></li><li><a href="#size-and-speed">Size and speed</a></li><li><a href="#open-questions">Open questions</a></li></ul></details></nav>
 <main>
 <p>Layouts are written in a language that reads like C. A web page or PC tool turns the text into compact data, and the radio draws from that data. Two sample screens with their settings come to 2,737 bytes.</p>
 <p>This is a draft. A PC prototype runs everything below using the real nicFW font and text code, and nothing has been added to the firmware yet.</p>
@@ -241,6 +241,25 @@ row {
 <li>It moves one whole character at a time, because the text code doesn’t draw part of a character. Each move in the picture takes an estimated 5 ms. Smooth scrolling would need a change to the text code and much more drawing.</li>
 <li>If the text changes, scrolling starts from the beginning.</li>
 <li>Without a <code>width</code>, a text takes the room it needs, and <code>x</code> is its left edge, centre or right edge depending on <code>align</code>.</li>
+</ul>
+<h2 id="text-height-and-vertical-alignment">Text height and vertical alignment</h2>
+<p>A text, icon or row can be given a <code>height</code>. It then owns a box that tall, starting at <code>y</code>, and <code>valign</code> puts the letters at its <code>top</code>, <code>middle</code> or <code>bottom</code>. Everything in the box that the letters don’t cover is blanked.</p>
+<pre><code>// a name in the middle of a 220 x 50 box
+text { x: 10; y: 60; width: 220; height: 50; align: center; valign: middle; value: vfo.channel_name; }
+
+// small digits at the top of a row instead of on the baseline
+row {
+  x: 4;  y: 42;  width: 312;  align: center;
+  text { font: freq; value: vfo.rx_frequency; decimals: 3; }
+  text { font: tail; height: 73; valign: top; value: vfo.rx_frequency_part; from: 4; to: 5; }
+}
+</code></pre>
+<ul>
+<li>With a <code>width</code> as well, the box is always the full width and height. Without one, it is as wide as the text.</li>
+<li>Without <code>valign</code>, the letters stay where they would be without a height: at the top, or on the shared baseline in a row.</li>
+<li>In a row, the box of a text starts at the top of the row. The row itself can have a <code>height</code> and <code>valign</code> too, which move all its texts together.</li>
+<li>The height has to be at least what the letters need. The designer gives the smallest number that works if it is too low.</li>
+<li>A height is never needed just to keep the screen clean: texts and rows also clear what they leave behind without one.</li>
 </ul>
 <h2 id="vfo-values-and-global-values">VFO values and global values</h2>
 <p>Every live value is one of two types, and its name shows which.</p>

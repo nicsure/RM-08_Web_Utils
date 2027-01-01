@@ -44,9 +44,9 @@ const BUILTIN_SETTINGS = {
   meter_right:   { label: 'Meter right',   kind: 3, default: '#FF0000' } };
 const NOCOL = 127, AND = 0xf0, OR = 0xf1, NOT = 0xf2;
 const PROPS = {
-  text: ['x', 'y', 'align', 'font', 'font_height', 'font_width', 'font_weight', 'color', 'value', 'decimals', 'from', 'to', 'width', 'narrow', 'scroll'],
-  icon: ['x', 'y', 'align', 'font', 'font_height', 'font_width', 'font_weight', 'color', 'value'],
-  row: ['x', 'y', 'align', 'width', 'narrow', 'scroll'],
+  text: ['x', 'y', 'align', 'font', 'font_height', 'font_width', 'font_weight', 'color', 'value', 'decimals', 'from', 'to', 'width', 'narrow', 'scroll', 'height', 'valign'],
+  icon: ['x', 'y', 'align', 'font', 'font_height', 'font_width', 'font_weight', 'color', 'value', 'height', 'valign'],
+  row: ['x', 'y', 'align', 'width', 'narrow', 'scroll', 'height', 'valign'],
   box: ['x', 'y', 'width', 'height', 'corner', 'fill', 'outline', 'line_width'],
   circle: ['x', 'y', 'radius', 'fill', 'outline', 'line_width'],
   line: ['x', 'y', 'x2', 'y2', 'length', 'angle', 'start', 'line_width', 'color'],
@@ -378,6 +378,16 @@ function compile(src) {
     if (w && x + w > right) fail(n, `${what} reaches ${x + w - right} pixels past the right edge of its area`);
     return [w, mode];
   };
+  /* the height of a text, icon or row that owns more than its letters, 0 = no more, and where the letters go in it: 0 not said, 1 top, 2 middle, 3 bottom.
+     h = what the letters need */
+  const upright = (b, h, n) => {
+    if (!b.props.has('height')) { if (b.props.has('valign')) fail(n, '"valign" needs a "height"'); return [0, 0]; }
+    const t = int(b.props.get('height').v, 'height', n), a = prop(b, 'valign', [''])[0], i = ['', 'top', 'middle', 'bottom'].indexOf(a);
+    if (i < 0) fail(n, '"valign" is top, middle or bottom');
+    if (t < h) fail(n, `"height" must be at least ${h} here, which is what the letters need`);
+    if (t > 240) fail(n, '"height" is more than the screen has');
+    return [t, i];
+  };
   const xy = (b, n, ...more) => [...['x', 'y'].map(k => int(prop(b, k, ['0']), k, n)), ...more.map(k => int(need(b, k, 'this', n), k, n))];
   /* the heights of a meter's segments, in hundredths of its height -> [how many, height, ...] repeated along the meter, or [255, first, last] */
   const graduation = (tk, n) => {
@@ -434,19 +444,21 @@ function compile(src) {
         allowed(q, PROPS.row, 'a row');
         const [wd, mode] = region(q, ox, area[1], 'a row', n, false), [x, y] = xy(q, n), al = align(q, n);
         if (!q.items.length) fail(n, 'a row needs texts or icons inside it');
-        let up = 0, down = 0;
+        let up = 0, down = 0, tall = 0;             // above and below the shared baseline, and the tallest text with a height
         for (const t of q.items) {
           if (t.kind !== 'text' && t.kind !== 'icon') fail(t.line, 'a row can only hold texts and icons');
-          for (const [k, v] of t.body.props) if (PROPS.row.includes(k)) fail(v.line, `"${k}" belongs to the row, not to what is in it`);
+          for (const [k, v] of t.body.props) if (PROPS.row.includes(k) && k !== 'height' && k !== 'valign') fail(v.line, `"${k}" belongs to the row, not to what is in it`);
           const [, h, base] = font(t.body, n);
-          up = Math.max(up, base); down = Math.max(down, h - base);
+          const [t_, va] = upright(t.body, h, t.line);
+          tall = Math.max(tall, t_);
+          if (va < 2 && !(va && t_)) { up = Math.max(up, base); down = Math.max(down, h - base); }
         }
-        const over = oy + y + up + down - area[0];
+        const line = Math.max(up + down, tall), [ht, va] = upright(q, line, n), over = oy + y + Math.max(line, ht) - area[0];
         if (over > 0) fail(n, `the row reaches ${over} pixels below its area`);
         const keep = places; places = [];
         const sub = walk(q, 0, 0, vfo, null, here, depth);
         places = keep; places.push(here);
-        out = out.concat(pack(n, 'BBhBBHBH', 11, 5, ox + x, oy + y, al, wd, mode, sub.length), sub);
+        out = out.concat(pack(n, 'BBhBBHBH', ht ? 12 : 11, 5, ox + x, oy + y, al | va << 2, wd, mode, sub.length), ht ? [ht] : [], sub);
         continue;
       }
       if (!['text', 'icon', 'box', 'circle', 'line', 'bar', 'meter'].includes(d.kind)) fail(n, `no element or view "${d.kind}"`);
@@ -458,7 +470,8 @@ function compile(src) {
         if ((q.props.has('from') || q.props.has('to')) && !v.some(t => t.endsWith('_frequency_part'))) fail(n, '"from" and "to" only go with a frequency part');
         const [x, y] = xy(q, n), al = align(q, n), [fi, h] = font(q, n), dec = q.props.has('decimals') ? int(q.props.get('decimals').v, 'decimals', n) : 255;
         const [wd, mode] = region(q, ox, area ? area[1] : 320, 'the text', n);
-        if (area && oy + y + h > area[0]) fail(n, `the text reaches ${oy + y + h - area[0]} pixels below its area`);
+        const [ht, va] = upright(q, h, n), low = oy + y + Math.max(h, ht) - (area ? area[0] : 0);
+        if (area && low > 0) fail(n, `the text reaches ${low} pixels below its area`);
         need(q, 'value', 'text', n);
         const tb = [];
         for (let i = 0; ;) {
@@ -474,13 +487,14 @@ function compile(src) {
           if (++i === v.length) break;
           if (v[i++] !== '+') fail(n, 'join texts with "+"');
         }
-        rec = [...pack(n, 'hBBBBHBB', ox + x, oy + y, al, fi, col, wd, mode, tb.length), ...tb];
+        nf = ht; rec = [...pack(n, 'hBBBBHBB', ox + x, oy + y, al | va << 2, fi, col, wd, mode, tb.length), ...tb];
       } else if (d.kind === 'icon') {
         allowed(q, PROPS.icon, 'an icon');
         const [x, y] = xy(q, n), al = align(q, n), [fi, h] = font(q, n), v = one(need(q, 'value', 'an icon', n), 'value', n), k = ICONS.indexOf(v === 'no_transmit' ? 'power_0' : v);
-        if (area && oy + y + h > area[0]) fail(n, `the icon reaches ${oy + y + h - area[0]} pixels below its area`);
+        const [ht, va] = upright(q, h, n), low = oy + y + Math.max(h, ht) - (area ? area[0] : 0);
+        if (area && low > 0) fail(n, `the icon reaches ${low} pixels below its area`);
         if (k < 0 && !ICON_OF[v.split('.')[1]]) fail(n, `no icon "${v}"`);
-        rec = [...pack(n, 'hBBBBHBB', ox + x, oy + y, al, fi, col, 0, 0, 2), ...(k >= 0 ? [3, k] : [2, vid(v, vfo, n)])];
+        nf = ht; rec = [...pack(n, 'hBBBBHBB', ox + x, oy + y, al | va << 2, fi, col, 0, 0, 2), ...(k >= 0 ? [3, k] : [2, vid(v, vfo, n)])];
       } else if (d.kind === 'bar') {
         allowed(q, PROPS.bar, 'a bar');
         const [x, y, w, h, lo, hi] = xy(q, n, 'width', 'height', 'min', 'max');
@@ -641,14 +655,14 @@ class Screen {
       if (it.k === 4) { const n = this.u16(at + 2); it.ex = b.slice(at + 4, at + len); it.more = b[at + 1] >> 4; it.sub = this.load(p, p + n); p += n; continue; }
       it.last = null;
       if (it.k === 5) {
-        Object.assign(it, { x: this.i16(at + 2), y: b[at + 4], al: b[at + 5], w: this.u16(at + 6), mode: b[at + 8] });
+        Object.assign(it, { x: this.i16(at + 2), y: b[at + 4], al: b[at + 5] & 3, va: b[at + 5] >> 2, h: len > 11 ? b[at + 11] : 0, w: this.u16(at + 6), mode: b[at + 8] });
         const n = this.u16(at + 9), keep = this.items; this.items = []; this.load(p, p + n); it.runs = this.items; this.items = keep; p += n;
         it.deps = new Set(it.runs.flatMap(q => [...q.deps])); this.items.push(it); continue;
       }
       it.nc = b[at + 2]; it.nf = b[at + 3]; it.conds = []; it.deps = new Set();
       let q = at + 4, cols;
       if (it.k === 0) {
-        Object.assign(it, { x: this.i16(q), y: b[q + 2], al: b[q + 3], si: b[q + 4], col: b[q + 5], w: this.u16(q + 6), mode: b[q + 8], tok: [], sc: null });
+        Object.assign(it, { x: this.i16(q), y: b[q + 2], al: b[q + 3] & 3, va: b[q + 3] >> 2, h: it.nf, si: b[q + 4], col: b[q + 5], w: this.u16(q + 6), mode: b[q + 8], tok: [], sc: null });
         const stop = q + 10 + b[q + 9]; q += 10; cols = [it.col];
         if (q < stop && (b[q] === 2 || b[q] === 3)) { it.icon = [b[q], b[q + 1]]; if (b[q] === 2) it.deps.add(b[q + 1]); q = stop; }
         while (q < stop) if (b[q] === 1) { it.tok.push([b[q + 1], b[q + 2]]); it.deps.add(b[q + 1]); q += 3; } else it.tok.push(String.fromCharCode(b[q++]));
@@ -815,14 +829,14 @@ class Screen {
     for (const it of this.items) {
       if (!it.on) continue;
       let old = null;                             // where a text was that starts again: it may be shorter now
-      if (it.last && (dirty.some(q => this.spoiled(it, q)) || it.k === 7 && drawn.some(q => this.touches(it, q)))) { if (it.k % 5 === 0) old = it.last.rect; it.last = null; }
+      if (it.last && (dirty.some(q => this.spoiled(it, q)) || it.k === 7 && drawn.some(q => this.touches(it, q)))) { if (it.k % 5 === 0) { old = it.last.rect; it.was = it.last; } it.last = null; }
       if (!it.last || [...it.deps].some(d => changed.has(d)) || (it.sc && now >= it.sc.due)) {
         items++;
         if (it.last) drawn.push(this.rect(it));
         if (this[['text', 'shape', 'bar', , , 'row', 'meter', 'line'][it.k]](it, R)) dirty.push(it.k === 7 || it.fill === NOCOL ? [it, false] : it.box);         // a shape was drawn: what lies on it goes again
         if (old) {
           const [x, y, w, h] = old, r = it.last.rect, e = Math.max(r[0] + r[2], x), c = it.last.back;
-          this.fill(x, y, Math.min(r[0] - x, w), h, c); this.fill(e, y, x + w - e, h, c); this.fill(x, y + r[3], w, h - r[3], c); drawn.push(old);
+          this.fill(x, y, Math.min(r[0] - x, w), h, c); this.fill(e, y, x + w - e, h, c); this.fill(x, y + r[3], w, h - r[3], c); drawn.push(old); it.was = null;
         }
         drawn.push(this.rect(it));
       }
@@ -910,28 +924,34 @@ class Screen {
     return this.fits(t.slice(it.sc.pos), st, it.w);
   }
   outside(it, t, x, w, bottom) { if (x < 0 || x + w > 320 || bottom > 240) this.warn.set(it, it.icon ? null : textOf(t)); else this.warn.delete(it); }
+  /* how far down letters of height H go in a box of height h */
+  down(it, H) { return it.va < 2 ? 0 : it.va === 2 ? it.h - H >> 1 : it.h - H; }
   text(it, R) {
-    const o = it.last, y = it.y, full = this.words(it, R), st = this.style(it), col = this.pick(it, it.col, R);
+    const o = it.last, full = this.words(it, R), st = this.style(it), col = this.pick(it, it.col, R);
     let t = full, W = width(t, st);
     while (it.mode === 1 && W > it.w && st.aspect > .1) { st.aspect = Math.fround(st.aspect * Math.min(.99, it.w / W)); W = width(t, st); }
-    const long = it.w > 0 && W > it.w, H = (use(st), C.height());
+    const long = it.w > 0 && W > it.w, H = (use(st), C.height()), all = it.h || H, y = it.h ? it.y + this.down(it, H) : it.y;
     if (it.mode & 2) { t = this.scrolled(it, t, st, long); W = width(t, st); }
     else if (long) { t = this.fits(t, st, it.w); W = width(t, st); }
     const x0 = it.w ? (long ? it.x : it.x + [0, Math.floor((it.w - W) / 2), it.w - W][it.al]) : it.x - [0, W >> 1, W][it.al];
-    const back = st.back = this.under(it, it.w ? it.x + (it.w >> 1) : x0 + (W >> 1), y + (H >> 1));
+    const back = st.back = this.under(it, it.w ? it.x + (it.w >> 1) : x0 + (W >> 1), it.y + (all >> 1));
     st.fore = col;
-    this.outside(it, t, x0, W, y + H);
+    this.outside(it, t, x0, W, it.y + all);
     if (o && o.t === t && o.col === col && o.x === x0 && o.W === W && o.aspect === st.aspect && o.back === back) return;
+    const [bx, bw] = it.h && it.w ? [it.x, it.w] : [x0, W];                     // with a height, the whole box belongs to the text
     let cut = 0;
     if (o) {
       if (o.col === col && o.x === x0 && o.aspect === st.aspect) while (cut < Math.min(t.length, o.t.length) && t[cut] === o.t[cut]) cut++;
-      this.fill(o.x, y, Math.min(x0 - o.x, o.W), H, back);
-      const e = Math.max(x0 + W, o.x); this.fill(e, y, o.x + o.W - e, H, back);
-    }
+      const [ty, th] = it.w ? [y, H] : [it.y, all];
+      this.fill(o.x, ty, Math.min(x0 - o.x, o.W), th, back);
+      const e = Math.max(x0 + W, o.x); this.fill(e, ty, o.x + o.W - e, th, back);
+    } else if (it.h) { this.fill(bx, y, x0 - bx, H, back); this.fill(x0 + W, y, bx + bw - x0 - W, H, back); }
+    if (it.h && !(o && o.back === back && (it.w || o.x === x0 && o.W === W))) { this.fill(bx, it.y, bw, y - it.y, back); this.fill(bx, y + H, bw, it.y + all - y - H, back); }
     drawText(x0 + width(t.slice(0, cut), st), y, t.slice(cut), st);
-    it.last = { t, col, x: x0, W, aspect: st.aspect, back, rect: [x0, y, W, H] };
+    it.last = { t, col, x: x0, W, aspect: st.aspect, back, rect: [bx, it.y, bw, all] };
   }
-  row(it, R) {                                  // texts one after the other on the same baseline
+  /* Texts one after the other on the same baseline. One with a height and a "valign" goes by its own box instead, which starts at the top of the row */
+  row(it, R) {
     let runs, x, scale = 1, cuts = it.w && it.mode === 0;
     for (;;) {
       runs = []; x = 0;
@@ -946,11 +966,18 @@ class Screen {
       if (it.mode !== 1 || x <= it.w || cuts) break;
       scale *= Math.min(.99, it.w / x); cuts = scale < .05;                     // letters do not get narrower than a tenth: then the end is cut off
     }
-    const top = Math.max(...runs.map(q => q.base)), H = Math.max(...runs.map(q => top - q.base + q.h)), o = it.last;
-    const x0 = it.w ? it.x + [0, Math.floor((it.w - x) / 2), it.w - x][it.al] : it.x - [0, x >> 1, x][it.al], back = this.under(it, x0 + (x >> 1), it.y + (H >> 1));
-    this.outside(it, runs.filter(q => !q.st.icon).map(q => q.t).join(''), x0, x, it.y + H);
-    const same = o && o.rect[0] === x0 && o.rect[2] === x && o.rect[3] === H && o.back === back && o.runs.every((q, i) => q.x === runs[i].x && q.W === runs[i].W);
-    if (o && !same) this.fill(...o.rect, o.back);
+    const top = Math.max(0, ...runs.map((q, i) => it.runs[i].va ? 0 : q.base));
+    runs.forEach((q, i) => { q.y = it.runs[i].va ? this.down(it.runs[i], q.h) : top - q.base; });
+    const H = Math.max(...runs.map((q, i) => Math.max(q.y + q.h, it.runs[i].h))), all = it.h || H, dy = it.h ? this.down(it, H) : 0;
+    const x0 = it.w ? it.x + [0, Math.floor((it.w - x) / 2), it.w - x][it.al] : it.x - [0, x >> 1, x][it.al], back = this.under(it, x0 + (x >> 1), it.y + (all >> 1));
+    this.outside(it, runs.filter(q => !q.st.icon).map(q => q.t).join(''), x0, x, it.y + all);
+    /* was = what may still be on the screen, also if all of it has to be drawn again */
+    const o = it.last, was = o || it.was, still = was && was.x === x0 && was.W === x && was.back === back && was.runs.every((q, i) => q.x === runs[i].x && q.W === runs[i].W), same = o && still;
+    const [bx, bw] = it.h && it.w ? [it.x, it.w] : [x0, x];
+    if (o && !same) {                           // what the old one has beside the new one
+      this.fill(o.x, it.y, Math.min(x0 - o.x, o.W), all, o.back);
+      const e = Math.max(x0 + x, o.x); this.fill(e, it.y, o.x + o.W - e, all, o.back);
+    } else if (!o && it.h) { this.fill(bx, it.y, x0 - bx, all, back); this.fill(x0 + x, it.y, bx + bw - x0 - x, all, back); }
     runs.forEach((q, i) => {
       let cut = 0;
       q.st.back = back;
@@ -958,10 +985,15 @@ class Screen {
         const p = o.runs[i];
         if (p.t === q.t && p.col === q.col) return;
         if (p.col === q.col) while (cut < Math.min(q.t.length, p.t.length) && q.t[cut] === p.t[cut]) cut++;
+      } else {                                  // above and below the letters: taller ones may have been there
+        const X = x0 + q.x, tall = it.h ? all : it.runs[i].h, c = o ? o.back : back;
+        const clear = (x, w, h, c) => { this.fill(x, it.y, w, Math.min(dy + q.y, h), c); this.fill(x, it.y + dy + q.y + q.h, w, h - dy - q.y - q.h, c); };
+        if (was && !still && tall < all) { const l = Math.max(X, was.x); clear(l, Math.min(X + q.W, was.x + was.W) - l, all, c); }
+        if (tall) clear(X, q.W, tall, back);
       }
-      drawText(x0 + q.x + width(q.t.slice(0, cut), q.st), it.y + top - q.base, q.t.slice(cut), q.st);
+      drawText(x0 + q.x + width(q.t.slice(0, cut), q.st), it.y + dy + q.y, q.t.slice(cut), q.st);
     });
-    it.last = { runs, back, rect: [x0, it.y, x, H] };
+    it.last = { runs, back, x: x0, W: x, rect: [bx, it.y, bw, all] };
   }
   /* Texts and bars that share pixels leave marks when only one of them is redrawn: [item, item] pairs in the present picture */
   overlaps() {

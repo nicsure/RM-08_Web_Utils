@@ -143,7 +143,7 @@ function hint(cm) {
     list = own ? own[1].split(',').map(s => s.trim()) : E || values();
   } else if (kind === 'color') list = prop ? colors : [...UI.STATES, 'default'].map(s => s + ': ');
   else if (kind === 'icon' && prop && prop[1] === 'value') list = [...UI.ICONS, ...who.flatMap(r => Object.keys(UI.ICON_OF).map(f => `${r}.${f}`))];
-  else if (prop) list = ({ graduation: ['0.5, 0.5, 0.5, 1.0', '0.2 to 1.0'], align: ['left', 'center', 'right'], narrow: ['on', 'off'], scroll: ['on', 'off'], angle: values(), type: ['switch', 'choice', 'number', 'color'], font: fonts, value: values(), color: paint(), fill: paint(), outline: paint(), background: paint() })[prop[1]] || [];
+  else if (prop) list = ({ graduation: ['0.5, 0.5, 0.5, 1.0', '0.2 to 1.0'], align: ['left', 'center', 'right'], valign: ['top', 'middle', 'bottom'], narrow: ['on', 'off'], scroll: ['on', 'off'], angle: values(), type: ['switch', 'choice', 'number', 'color'], font: fonts, value: values(), color: paint(), fill: paint(), outline: paint(), background: paint() })[prop[1]] || [];
   else if (!stack.length) list = /^\s*$/.test(tail) ? ['color ', 'font ', 'setting ', 'view ', 'screen '] : [];
   else {
     const props = (kinds.length > 1 || kind === 'font' || kind === 'setting') && UI.PROPS[kind] || [];
