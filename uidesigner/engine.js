@@ -913,7 +913,7 @@ class Screen {
   text(it, R) {
     const o = it.last, y = it.y, full = this.words(it, R), st = this.style(it), col = this.pick(it, it.col, R);
     let t = full, W = width(t, st);
-    while (it.mode === 1 && W > it.w) { st.aspect = Math.fround(st.aspect * Math.min(.99, it.w / W)); W = width(t, st); }
+    while (it.mode === 1 && W > it.w && st.aspect > .1) { st.aspect = Math.fround(st.aspect * Math.min(.99, it.w / W)); W = width(t, st); }
     const long = it.w > 0 && W > it.w, H = (use(st), C.height());
     if (it.mode & 2) { t = this.scrolled(it, t, st, long); W = width(t, st); }
     else if (long) { t = this.fits(t, st, it.w); W = width(t, st); }
@@ -932,19 +932,19 @@ class Screen {
     it.last = { t, col, x: x0, W, aspect: st.aspect, back, rect: [x0, y, W, H] };
   }
   row(it, R) {                                  // texts one after the other on the same baseline
-    let runs, x, scale = 1;
+    let runs, x, scale = 1, cuts = it.w && it.mode === 0;
     for (;;) {
       runs = []; x = 0;
       for (const q of it.runs) {
         const st = this.style(q, scale), col = this.pick(q, q.col, R), all = this.words(q, R);
         let t = all;
-        if (it.w && it.mode === 0) t = runs.length && runs[runs.length - 1].cut ? '' : this.fits(t, st, it.w - x);     // nothing after a dropped character
+        if (cuts) t = runs.length && runs[runs.length - 1].cut ? '' : this.fits(t, st, it.w - x);     // nothing after a dropped character
         st.fore = col;
         const W = width(t, st);
         runs.push({ t, col, x, W, h: C.height(), base: C.baseline(), cut: t.length < all.length, st }); x += W;
       }
-      if (it.mode !== 1 || x <= it.w) break;
-      scale *= Math.min(.99, it.w / x);
+      if (it.mode !== 1 || x <= it.w || cuts) break;
+      scale *= Math.min(.99, it.w / x); cuts = scale < .05;                     // letters do not get narrower than a tenth: then the end is cut off
     }
     const top = Math.max(...runs.map(q => q.base)), H = Math.max(...runs.map(q => top - q.base + q.h)), o = it.last;
     const x0 = it.w ? it.x + [0, Math.floor((it.w - x) / 2), it.w - x][it.al] : it.x - [0, x >> 1, x][it.al], back = this.under(it, x0 + (x >> 1), it.y + (H >> 1));
