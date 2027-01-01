@@ -131,7 +131,7 @@ function hint(cm) {
   const stack = [];
   for (const m of code.matchAll(/([^{};]*)([{};])/g)) if (m[2] === '{') stack.push(m[1].trim()); else if (m[2] === '}') stack.pop();
   const kinds = stack.map(s => s.split(/[\s(]/)[0]), kind = kinds[kinds.length - 1], tail = /[^{};]*$/.exec(code)[0], prop = /^\s*(\w+)\s*:/.exec(tail);
-  const inVfo = stack.some(s => /^(area|view)\b/.test(s)), settings = [...new Set([...named('setting'), ...Object.keys(UI.BUILTIN_SETTINGS)])], views = named('view'), fonts = named('font');
+  const inVfo = stack.some(s => /^(area|view)\b/.test(s)), settings = [...new Set(named('setting'))], views = named('view'), fonts = named('font');
   const funcs = [...all.matchAll(/\bcolor\s+(\w+)\s*\(/g)].map(m => m[1]), colors = [...UI.BUILTIN.map(c => c[0]), ...[...all.matchAll(/\bcolor\s+(\w+)\s*=/g)].map(m => m[1])];
   const who = [...(inVfo ? ['vfo'] : []), ...roles];
   const values = () => [...UI.GLOBALS, ...settings.map(s => 'setting.' + s), ...who.flatMap(r => [...UI.FIELDS, 'rx_frequency_part', 'tx_frequency_part'].map(f => `${r}.${f}`))];
@@ -143,7 +143,7 @@ function hint(cm) {
     list = own ? own[1].split(',').map(s => s.trim()) : E || values();
   } else if (kind === 'color') list = prop ? colors : [...UI.STATES, 'default'].map(s => s + ': ');
   else if (kind === 'icon' && prop && prop[1] === 'value') list = [...UI.ICONS, ...who.flatMap(r => Object.keys(UI.ICON_OF).map(f => `${r}.${f}`))];
-  else if (prop) list = ({ graduation: ['0.5, 0.5, 0.5, 1.0', '0.2 to 1.0'], align: ['left', 'center', 'right'], valign: ['top', 'middle', 'bottom'], narrow: ['on', 'off'], scroll: ['on', 'off'], angle: values(), type: ['switch', 'choice', 'number', 'color'], font: fonts, value: values(), color: paint(), fill: paint(), outline: paint(), background: paint() })[prop[1]] || [];
+  else if (prop) list = ({ segment_width: settings.map(s => 'setting.' + s), segment_gap: settings.map(s => 'setting.' + s), graduation: ['0.5, 0.5, 0.5, 1.0', '0.2 to 1.0'], align: ['left', 'center', 'right'], valign: ['top', 'middle', 'bottom'], narrow: ['on', 'off'], scroll: ['on', 'off'], angle: values(), type: ['switch', 'choice', 'number', 'color'], font: fonts, value: values(), color: paint(), fill: paint(), outline: paint(), background: paint(), left_color: paint(), middle_color: paint(), right_color: paint(), unlit_color: paint() })[prop[1]] || [];
   else if (!stack.length) list = /^\s*$/.test(tail) ? ['color ', 'font ', 'setting ', 'view ', 'screen '] : [];
   else {
     const props = (kinds.length > 1 || kind === 'font' || kind === 'setting') && UI.PROPS[kind] || [];
@@ -401,11 +401,12 @@ $('help').innerHTML = `<h2>Keys</h2>${table([['Ctrl+Space', 'List what can go at
 <p><code>smeter</code> is whole S units, 0 to 9, for text. <code>signal_level</code> is dB above S0 for a <code>meter</code>: S9 is 54 and S9 +40 dB is 94. <code>dbm</code> is the strength in dBm: S9 is −93, or −73 below 30 MHz.</p>
 <p>After <code>vfo.</code> these are the last signal that VFO saw. After <code>radio.</code> they are what the receiver hears now, whichever VFO it is on. A layout can have as many meters as fit.</p>
 <p>A <code>line</code> goes to <code>x2</code>, <code>y2</code>, or it has a <code>length</code> and an <code>angle</code>. Angles are in degrees: 0 points right and they increase anticlockwise, so 90 points up. <code>start</code> leaves a gap between <code>x</code>, <code>y</code> and the line. An angle can be a sum with <code>+</code> <code>-</code> <code>*</code> <code>/</code> and brackets: <code>angle: 90 - time.minute * 6;</code></p>
+<p>A <code>meter</code> is made of segments. <code>segment_width</code> is 1 to 40 pixels, 3 if you leave it out. <code>segment_gap</code> is 0 to 20 pixels, 0 if you leave it out, which gives a solid bar. Either can follow a number setting of the layout, such as <code>segment_gap: setting.gap;</code></p>
+<p>The lit part runs from <code>left_color</code> through <code>middle_color</code> to <code>right_color</code>, and the rest has <code>unlit_color</code>. Left out, they are GREEN, YELLOW, RED and DARK_GRAY. They take the same colours as any element, also your own, a colour setting or a test.</p>
 <p><code>graduation</code> gives the segments of a <code>meter</code> different heights, from 0 to 1, where 1 is the full height. <code>graduation: 0.5, 0.5, 0.5, 1.0;</code> repeats these heights along the meter. <code>graduation: 0.2 to 1.0;</code> goes evenly from the first segment to the last.</p>
 <p><code>heard_tone</code> is the tone the Tone Monitor detects, such as 88.5 or D023. It is <code>none</code> when no tone is heard or the Tone Monitor is off.</p>
 <p><code>step</code> is the VFO's tuning step in kHz, such as 12.5. Each VFO has its own.</p>
 <p><code>scramble</code> shows the scrambler frequency in Hz, or Off. Compare it with <code>on</code>, <code>off</code> or a frequency such as 3300. <code>pttid_code</code> shows four hex digits and cannot be compared.</p>
-<h2>Settings in every layout</h2>${table(Object.entries(UI.BUILTIN_SETTINGS).map(([k, S]) => [k, `${S.kind === 2 ? `${S.lo} to ${S.hi} pixels, ` : 'A colour, '}default <code>${S.default}</code>`]))}<p>They shape every <code>meter</code>. To change a default: <code>setting segment_gap { default: 1; }</code></p>
 <h2>Icons</h2>${table([['value: scan;', 'Always the same icon: ' + code(UI.ICONS)], ['value: vfo.mode;', 'The icon follows the field: ' + code(Object.keys(UI.ICON_OF))]])}
 <h2>Words to compare with</h2>${table(Object.entries(UI.ENUMS).filter(([k]) => k !== 'tx_tone').map(([k, v]) => [k, code(v)]))}
 <h2>Built-in colours</h2>${code(UI.BUILTIN.map(c => c[0]))}`;

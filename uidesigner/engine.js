@@ -33,15 +33,11 @@ const NUMBERS = ['rx_frequency', 'tx_frequency', 'smeter', 'channel_number', 'gr
 const OLD = { battery: 'voltage' };                     // names that changed: layouts written with the old one still work
 const OPS = ['==', '!=', '<', '>', '<=', '>='];
 const BUILTIN = [['BLACK', 0, 0, 0], ['WHITE', 255, 255, 255], ['RED', 255, 0, 0], ['GREEN', 0, 255, 0], ['BLUE', 0, 0, 255], ['YELLOW', 255, 255, 0],
-  ['ORANGE', 255, 128, 0], ['PURPLE', 192, 96, 255], ['GRAY', 150, 150, 150], ['CYAN', 0, 255, 255]];
-/* The settings every layout has without defining them, in the order a meter looks for them. A layout can set their defaults */
-const BUILTIN_SETTINGS = {
-  segment_width: { label: 'Segment width', kind: 2, scale: 1, default: 3, lo: 1, hi: 40, step: 1 },
-  segment_gap:   { label: 'Segment gap',   kind: 2, scale: 1, default: 0, lo: 0, hi: 20, step: 1 },
-  meter_unlit:   { label: 'Meter unlit',   kind: 3, default: '#20242C' },
-  meter_left:    { label: 'Meter left',    kind: 3, default: '#00FF00' },
-  meter_middle:  { label: 'Meter middle',  kind: 3, default: '#FFFF00' },
-  meter_right:   { label: 'Meter right',   kind: 3, default: '#FF0000' } };
+  ['ORANGE', 255, 128, 0], ['PURPLE', 192, 96, 255], ['GRAY', 150, 150, 150], ['CYAN', 0, 255, 255], ['DARK_GRAY', 32, 36, 44]];
+/* the parts of a meter: [default, least, most], and the colours with their defaults */
+const SEGMENTS = { segment_width: [3, 1, 40], segment_gap: [0, 0, 20] };
+const SHADES = { left_color: 'GREEN', middle_color: 'YELLOW', right_color: 'RED', unlit_color: 'DARK_GRAY' };
+const MOVED = { segment_width: 'segment_width', segment_gap: 'segment_gap', meter_left: 'left_color', meter_middle: 'middle_color', meter_right: 'right_color', meter_unlit: 'unlit_color' };   // these were settings once
 const NOCOL = 127, AND = 0xf0, OR = 0xf1, NOT = 0xf2;
 const PROPS = {
   text: ['x', 'y', 'align', 'font', 'font_height', 'font_width', 'font_weight', 'color', 'value', 'decimals', 'from', 'to', 'width', 'narrow', 'scroll', 'height', 'valign'],
@@ -51,7 +47,7 @@ const PROPS = {
   circle: ['x', 'y', 'radius', 'fill', 'outline', 'line_width'],
   line: ['x', 'y', 'x2', 'y2', 'length', 'angle', 'start', 'line_width', 'color'],
   bar: ['x', 'y', 'width', 'height', 'color', 'background', 'value', 'min', 'max'],
-  meter: ['x', 'y', 'width', 'height', 'value', 'min', 'max', 'graduation'],
+  meter: ['x', 'y', 'width', 'height', 'value', 'min', 'max', 'segment_width', 'segment_gap', 'left_color', 'middle_color', 'right_color', 'unlit_color', 'graduation'],
   area: ['x', 'y', 'width', 'height'], view: ['x', 'y'],
   font: ['height', 'width', 'weight'], setting: ['label', 'type', 'default', 'values', 'min', 'max', 'step'] };
 
@@ -164,9 +160,9 @@ const codes = s => Array.from(s, c => c.charCodeAt(0));
 /* Returns { bytes, screens, sizes, sources }. sources[screen][n] = where element n came from: a list of
    [first line, last line], the element itself first, then the views, ifs and areas around it. */
 function compile(src) {
-  const colors = new Map(), palette = [], settings = new Map(), fonts = new Map(), views = new Map(), funcs = new Map(), screens = new Map(), table = [], preset = new Map();
+  const colors = new Map(), palette = [], settings = new Map(), fonts = new Map(), views = new Map(), funcs = new Map(), screens = new Map(), table = [];
   for (const [k, ...c] of BUILTIN) { colors.set(k, palette.length); palette.push(rgb(...c)); }
-  colors.set('GREY', colors.get('GRAY'));
+  colors.set('GREY', colors.get('GRAY')); colors.set('DARK_GREY', colors.get('DARK_GRAY'));
 
   const one = (v, what, n) => v.length === 1 ? v[0] : fail(n, `cannot read "${what}"`);
   const num = (v, what, n) => { const s = v.join(''); return /^-?\d+(\.\d+)?$/.test(s) ? parseFloat(s) : fail(n, `"${what}" must be a number`); };
@@ -186,13 +182,9 @@ function compile(src) {
       colors.set(k, palette.length); palette.push(rgb(v >> 16, (v >> 8) & 255, v & 255));
       if (palette.length > NOCOL) fail(n, 'there are too many colours');
     } else if (d.kind === 'color') funcs.set(k, d);
-    else if (d.kind === 'setting' && Object.hasOwn(BUILTIN_SETTINGS, k)) {
-      allowed(b, ['default'], `"${k}" is in every layout, so it only takes "default": it`);
-      const S = { ...BUILTIN_SETTINGS[k], line: n }, df = need(b, 'default', `"${k}"`, n);
-      S.default = S.kind === 3 ? one(df, 'default', n) : num(df, 'default', n);
-      if (S.kind === 2 && !(Number.isInteger(S.default) && S.lo <= S.default && S.default <= S.hi)) fail(n, `"${k}" is a whole number from ${S.lo} to ${S.hi}`);
-      preset.set(k, S);
-    } else if (d.kind === 'setting') {
+    else if (d.kind === 'setting') {
+      if (Object.hasOwn(MOVED, k) && !b.props.has('type') && prop(b, 'default', [''])[0][0] === '#') fail(n, `"${k}" is no longer a setting of every layout: each meter has its own now. Write color MINE = ${b.props.get('default').v[0]}; and in the meter ${MOVED[k]}: MINE;`);
+      if (Object.hasOwn(MOVED, k) && !b.props.has('type')) fail(n, `"${k}" is no longer a setting of every layout: each meter has its own now, such as meter { ${MOVED[k]}: ${prop(b, 'default', [SEGMENTS[k] ? SEGMENTS[k][0] : SHADES[MOVED[k]]]).join('')}; }`);
       allowed(b, PROPS.setting, 'a setting');
       const ty = one(need(b, 'type', 'a setting', n), 'type', n), df = need(b, 'default', 'a setting', n);
       const S = { label: one(need(b, 'label', 'a setting', n), 'label', n).replace(/^"+|"+$/g, ''), line: n };
@@ -216,16 +208,13 @@ function compile(src) {
   }
   if (!screens.size) fail(1, 'the layout needs a screen, such as: screen main { }');
 
-  /* they are only stored in a layout that uses them */
-  const words = lex(src)[0];
-  if (words.some((w, i) => (w === 'meter' && words[i + 1] === '{' && !['view', 'setting', 'font', 'screen'].includes(words[i - 1])) || (w.startsWith('setting.') && Object.hasOwn(BUILTIN_SETTINGS, w.slice(8)))))
-    for (const k in BUILTIN_SETTINGS) settings.set(k, preset.get(k) || { ...BUILTIN_SETTINGS[k], line: 1 });
-  if (settings.size > 32) fail(1, 'a layout can have at most 32 settings, and a meter uses 6 of them');
   const names = [...settings.keys()];
   const setting = x => x.startsWith('setting.') ? settings.get(x.slice(8)) : undefined;
+  const gone = k => `"${k}" is no longer a setting of every layout: each meter has its own "${MOVED[k]}" now`;
   const ci = (x, n) => {
     if (colors.has(x)) return colors.get(x);
     const S = setting(x);
+    if (!S && x.startsWith('setting.') && Object.hasOwn(MOVED, x.slice(8))) fail(n, gone(x.slice(8)));
     if (S) return S.kind === 3 ? 128 + names.indexOf(x.slice(8)) : fail(n, `"${x}" is not a colour`);
     return fail(n, `no colour "${x}"`);
   };
@@ -237,6 +226,7 @@ function compile(src) {
     x = OLD[x] || x;
     if (GLOBALS.includes(x)) return GLOBALS.indexOf(x);
     const dot = x.lastIndexOf('.'), r = dot < 0 ? '' : x.slice(0, dot), f = x.slice(dot + 1);
+    if (r === 'setting' && Object.hasOwn(MOVED, f) && !settings.has(f)) fail(n, gone(f));
     if (r === 'setting') return settings.has(f) ? 7 << 5 | names.indexOf(f) : fail(n, `no such setting "${f}"`);
     if (r && r !== 'radio') { const q = role(r, vfo, n); if (FIELDS.includes(f)) return ROLES.indexOf(q) << 5 | FIELDS.indexOf(f); }
     if (x === 'radio.step') fail(n, 'each VFO has its own tuning step: use "vfo.step", "active.step" or "a.step"');
@@ -406,6 +396,19 @@ function compile(src) {
     if (!out.some(v => v)) fail(n, '"graduation" needs a height above 0');
     return [ramp ? 255 : out.length, ...out];
   };
+  /* the width of a meter's segments or their gap -> pixels, or 128 + the number of a setting */
+  const segment = (b, k, n) => {
+    const [other, lo, hi] = SEGMENTS[k];
+    if (!b.props.has(k)) return other;
+    const { v, line } = b.props.get(k), S = v.length === 1 ? setting(v[0]) : undefined;
+    if (S) {
+      if (S.kind !== 2 || S.scale !== 1 || S.lo < lo || S.hi > hi) fail(line, `for "${k}", "${v[0]}" must be a number setting of whole numbers from ${lo} to ${hi}`);
+      return 128 | names.indexOf(v[0].slice(8));
+    }
+    if (v.length === 1 && v[0].startsWith('setting.')) vid(v[0], null, line);      // says what is wrong with it
+    const x = num(v, k, line);
+    return Number.isInteger(x) && lo <= x && x <= hi ? x : fail(line, `"${k}" is a whole number from ${lo} to ${hi}`);
+  };
   const align = (b, n) => { const i = ['left', 'center', 'right'].indexOf(prop(b, 'align', ['left'])[0]); return i < 0 ? fail(n, '"align" is left, center or right') : i; };
   const inside = (x, y, w, h, what, n) => { if (w < 1 || h < 1 || x < 0 || y < 0 || x + w > 320 || y + h > 240) fail(n, `the ${what} is partly off the screen`); };
 
@@ -506,7 +509,9 @@ function compile(src) {
         const [x, y, w, h, lo, hi] = xy(q, n, 'width', 'height', 'min', 'max');
         inside(ox + x, oy + y, w, h, 'meter', n);
         if (lo >= hi) fail(n, '"min" must be smaller than "max"');
-        rec = pack(n, 'hBhBBhhB', ox + x, oy + y, w, h, vid(one(need(q, 'value', 'a meter', n), 'value', n), vfo, n), lo, hi, names.indexOf('segment_width'));
+        const shades = Object.keys(SHADES).map(k => q.props.has(k) ? colour(q.props.get(k).v, vfo, q.props.get(k).line) : [[], BUILTIN.findIndex(c => c[0] === SHADES[k])]);
+        conds = shades.flatMap(c => c[0]);
+        rec = pack(n, 'hBhBBhhBBBBBBBBBB', ox + x, oy + y, w, h, vid(one(need(q, 'value', 'a meter', n), 'value', n), vfo, n), lo, hi, segment(q, 'segment_width', n), segment(q, 'segment_gap', n), ...shades.map(c => c[1]), ...shades.map(c => c[0].length));
         rec.push(...(q.props.has('graduation') ? graduation(q.props.get('graduation').v, q.props.get('graduation').line) : [0]));
       } else if (d.kind === 'line') {
         allowed(q, PROPS.line, 'a line');
@@ -677,10 +682,10 @@ class Screen {
         } else { it.w = b[q + 6]; it.col = b[q + 7]; this.place(it, [...at, far, b[q + 5]]); q += 8; }
         cols = [it.col];
       } else if (it.k === 6) {
-        it.box = [this.i16(q), b[q + 2], this.i16(q + 3), b[q + 5]]; it.value = b[q + 6]; it.lo = this.i16(q + 7); it.hi = this.i16(q + 9); it.set = b[q + 11];
-        it.deps.add(it.value); cols = [];
-        const g = b[q + 12], more = g === 255 ? 2 : g; it.ramp = g === 255; it.high = b.slice(q + 13, q + 13 + more); q += 13 + more;
-        for (let i = 0; i < 6; i++) it.deps.add(7 << 5 | it.set + i);
+        it.box = [this.i16(q), b[q + 2], this.i16(q + 3), b[q + 5]]; it.value = b[q + 6]; it.lo = this.i16(q + 7); it.hi = this.i16(q + 9);
+        it.deps.add(it.value); it.shades = [...b.slice(q + 13, q + 17)]; it.each = b.slice(q + 17, q + 21); cols = [...it.shades];
+        it.seg = [b[q + 11], b[q + 12]]; for (const s of it.seg) if (s & 128) it.deps.add(7 << 5 | s & 127);
+        const g = b[q + 21], more = g === 255 ? 2 : g; it.ramp = g === 255; it.high = b.slice(q + 22, q + 22 + more); q += 22 + more;
       } else {
         it.box = [this.i16(q), b[q + 2], this.i16(q + 3), b[q + 5]]; it.value = b[q + 6]; it.lo = this.i16(q + 7); it.hi = this.i16(q + 9); it.col = b[q + 11]; it.back = b[q + 12];
         it.deps.add(it.value); cols = [it.col, it.back]; q += 13;
@@ -868,7 +873,9 @@ class Screen {
   }
   /* A signal meter: segments of one colour each, lit from the left, in a gradient of three colours over the whole width */
   meter(it, R) {
-    const [x, y, w, h] = it.box, [sw, gap, unlit, left, middle, right] = R.set.slice(it.set, it.set + 6), back = this.under(it, x, y), o = it.last;
+    let c = 0;
+    const [left, middle, right, unlit] = it.shades.map((s, i) => this.pick(it, s, R, c, c += it.each[i]));
+    const [x, y, w, h] = it.box, [sw, gap] = it.seg.map(s => s & 128 ? R.set[s & 127] : s), back = this.under(it, x, y), o = it.last;
     const seg = Math.min(sw, w), pitch = seg + gap, n = Math.floor((w + gap) / pitch), v = Number(get(R, it.value)) || 0;
     const lit = Math.max(0, Math.min(n, Math.floor((v - it.lo) * n / (it.hi - it.lo)))), look = [seg, gap, unlit, left, middle, right, back].join();
     const color = i => i >= lit ? unlit : 2 * i <= n - 1 ? blend(left, middle, 2 * i, n - 1) : blend(middle, right, 2 * i - (n - 1), n - 1);
@@ -1008,7 +1015,7 @@ class Screen {
   }
 }
 
-const api = { GLOBALS, FIELDS, ROLES, STATES, ENUMS, LABELS, ICONS, ICON_OF, BUILTIN, BUILTIN_SETTINGS, PROPS, LayoutError, compile, start, Screen, tone, rgb, fb: null };
+const api = { GLOBALS, FIELDS, ROLES, STATES, ENUMS, LABELS, ICONS, ICON_OF, BUILTIN, SEGMENTS, SHADES, PROPS, LayoutError, compile, start, Screen, tone, rgb, fb: null };
 return api;
 })();
 if (typeof module !== 'undefined') module.exports = UI;

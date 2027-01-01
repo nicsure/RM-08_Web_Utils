@@ -2,7 +2,7 @@
 
 27 Dec 2026 · @Marcus
 
-Layouts are written in a language that reads like C. A web page or PC tool turns the text into compact data, and the radio draws from that data. Two sample screens with their settings come to 2,737 bytes.
+Layouts are written in a language that reads like C. A web page or PC tool turns the text into compact data, and the radio draws from that data. Two sample screens with their settings come to 2,587 bytes.
 
 This is a draft. A PC prototype runs everything below using the real nicFW font and text code, and nothing has been added to the firmware yet.
 
@@ -338,16 +338,16 @@ if (setting.meter == bar) { ... }
 text { value: vfo.letter; color: setting.main_col; }
 ```
 
-Below, the same screen with its default settings, a mock-up of the Layout menu after some changes, and the screen after those changes. The menu was built from the compiled data. Its last six lines are the signal meter settings described in the next section.
+Below, the same screen with its default settings, a mock-up of the Layout menu after some changes, and the screen after those changes. The menu was built from the compiled data and lists the layout’s own settings.
 
-![The focus screen with a large channel name and a solid signal meter, the Layout menu with the layout’s four settings and the six meter settings, and the screen with a large frequency, a segmented meter and a blue VFO letter](images/image-cdfe190977091426.png)
+![The focus screen with a large channel name and an amber VFO letter, the Layout menu with the layout’s four settings, and the screen with a large frequency and a blue VFO letter](images/image-cdfe190977091426.png)
 
 - **Four types:** on/off, a choice from a list, a number with limits, and a colour. Each has a name and a default.
 - **Saved separately from the layout.** Each choice is stored under its setting’s name, so updating a layout doesn’t lose it. This takes about 4 bytes a setting.
 - **Changes show at once.** A setting counts as a value, so only the items that use it are redrawn.
 - **Radio settings are read-only.** A layout can show or test them, for example `radio.squelch`, but can’t change them. A shared layout can’t alter how a radio behaves.
 
-## Signal meter and the settings in every layout
+## Signal meter
 
 A `meter` is a bar made of segments, coloured as a gradient from its left edge to its right edge.
 
@@ -355,34 +355,36 @@ A `meter` is a bar made of segments, coloured as a gradient from its left edge t
 meter { x: 6; y: 6; width: 240; height: 14; value: vfo.signal_level; min: 0; max: 94; }
 ```
 
-Its look comes from six settings that exist in every layout, so a layout doesn’t have to define them:
+Each meter has its own look. All of these can be left out:
 
-| Setting | What it sets | Default |
+| Property | What it sets | Default |
 | --- | --- | --- |
 | `segment_width` | Width of a segment, 1 to 40 pixels | 3 |
 | `segment_gap` | Gap between segments, 0 to 20 pixels. 0 gives a solid bar | 0 |
-| `meter_unlit` | Colour of the unlit part | Dark grey, `#20242C` |
-| `meter_left` | Colour at the left edge | Green, `#00FF00` |
-| `meter_middle` | Colour in the middle | Yellow, `#FFFF00` |
-| `meter_right` | Colour at the right edge | Red, `#FF0000` |
+| `left_color` | Colour at the left edge | `GREEN` |
+| `middle_color` | Colour in the middle | `YELLOW` |
+| `right_color` | Colour at the right edge | `RED` |
+| `unlit_color` | Colour of the unlit part | `DARK_GRAY`, which is `#20242C` |
 
-A layout that wants another look sets its own defaults. Any it leaves out keep the ones above:
+This meter has wider segments with gaps, and a blue left edge:
 
 ```
-setting segment_width { default: 4; }
-setting segment_gap   { default: 2; }
-setting meter_left    { default: #0060FF; }
+color DEEP_BLUE = #0060FF;
+
+meter { x: 6; y: 6; width: 240; height: 14; value: vfo.signal_level; min: 0; max: 94;
+        segment_width: 4; segment_gap: 2; left_color: DEEP_BLUE; }
 ```
 
 The prototype drew these four meters. The second and fourth are at S9 +20 dB, and the others at S9 +40 dB, which is full scale.
 
 ![Four signal meters: solid with the default settings, 4-pixel segments with a 2-pixel gap, 10-pixel segments with a 3-pixel gap, and one with its own colours from blue through cyan to white](images/image-92e7d4d2533105ec.png)
 
-- **In the Layout menu.** A layout with a meter lists the six settings after its own, so the user can change them too. A layout that doesn’t use them doesn’t list or store them.
+- **In the Layout menu.** To let the user change the look, define a setting and use it in the meter, for example `segment_gap: setting.gap;`. For a width or gap it must be a number setting of whole numbers within the limits above.
 - **One colour for each segment.** The gradient belongs to the meter’s full width, so a segment keeps its colour whatever the signal is.
 - **Only what changes is drawn.** A new signal level redraws just the segments between the old level and the new one.
 - **Three signal values.** `signal_level` is for meters, `smeter` is for text such as `"S" + vfo.smeter`, and `dbm` is the strength in dBm. They are described under Signal strength below.
-- **Using the values elsewhere.** They work like any setting, for example `color: setting.meter_left;`.
+- **Colours that follow the radio.** The four colours take whatever other elements take, including colour functions, tests and colour settings, for example `left_color: a.busy_lock == on ? WHITE : GREEN;`.
+- **Older layouts.** These were settings of every layout until 1 January 2027. A layout that still sets them gets a message that says what to write in the meter.
 - `bar` is still there for a plain bar in one colour.
 
 ## Segments of different heights
@@ -537,7 +539,7 @@ Mistakes are reported with the line number, for example:
 
 ## Size and speed
 
-The two sample screens are 5,968 bytes of text and 2,737 bytes compiled, with their settings. The one with separate one, two and three VFO versions is 1,646 bytes. Ten screens that detailed would need about 16 KB, or four 4 KB flash sectors.
+The two sample screens are 5,968 bytes of text and 2,587 bytes compiled, with their settings. The one with separate one, two and three VFO versions is 1,676 bytes. Ten screens that detailed would need about 16 KB, or four 4 KB flash sectors.
 
 The storage map sets aside room in the external SPI flash for 8 layouts of 16 KB each, plus a separate 8 KB block for each layout’s saved settings. The code to load and save them isn’t written yet.
 

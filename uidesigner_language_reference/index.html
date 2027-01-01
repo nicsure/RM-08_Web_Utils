@@ -45,9 +45,9 @@ img{max-width:100%;height:auto;border-radius:4px}
 <p><a href="../index.html">All web tools</a><a href="../uidesigner/index.html">Layout designer</a></p>
 <h1>nicFW RM-08 layout language reference</h1>
 </header>
-<nav aria-label="Contents"><details open><summary>Contents</summary><ul><li><a href="#the-style-of-the-language">The style of the language</a></li><li><a href="#text-boxes-circles-and-lines">Text, boxes, circles and lines</a></li><li><a href="#lines-that-turn">Lines that turn</a></li><li><a href="#icons">Icons</a></li><li><a href="#transmit-power-levels">Transmit power levels</a></li><li><a href="#text-width-and-scrolling">Text width and scrolling</a></li><li><a href="#text-height-and-vertical-alignment">Text height and vertical alignment</a></li><li><a href="#vfo-values-and-global-values">VFO values and global values</a></li><li><a href="#frequencies-whole-or-in-parts">Frequencies, whole or in parts</a></li><li><a href="#vfo-areas">VFO areas</a></li><li><a href="#choosing-what-to-show-with-if">Choosing what to show with if</a></li><li><a href="#group-mode">Group mode</a></li><li><a href="#user-settings-and-the-layout-menu">User settings and the Layout menu</a></li><li><a href="#signal-meter-and-the-settings-in-every-layout">Signal meter and the settings in every layout</a></li><li><a href="#segments-of-different-heights">Segments of different heights</a></li><li><a href="#signal-strength">Signal strength</a></li><li><a href="#several-meters-at-once">Several meters at once</a></li><li><a href="#tone-monitor">Tone Monitor</a></li><li><a href="#tuning-step">Tuning step</a></li><li><a href="#colours-that-follow-radio-state">Colours that follow radio state</a></li><li><a href="#redrawing-only-what-a-change-affects">Redrawing only what a change affects</a></li><li><a href="#from-text-to-screen">From text to screen</a></li><li><a href="#size-and-speed">Size and speed</a></li><li><a href="#open-questions">Open questions</a></li></ul></details></nav>
+<nav aria-label="Contents"><details open><summary>Contents</summary><ul><li><a href="#the-style-of-the-language">The style of the language</a></li><li><a href="#text-boxes-circles-and-lines">Text, boxes, circles and lines</a></li><li><a href="#lines-that-turn">Lines that turn</a></li><li><a href="#icons">Icons</a></li><li><a href="#transmit-power-levels">Transmit power levels</a></li><li><a href="#text-width-and-scrolling">Text width and scrolling</a></li><li><a href="#text-height-and-vertical-alignment">Text height and vertical alignment</a></li><li><a href="#vfo-values-and-global-values">VFO values and global values</a></li><li><a href="#frequencies-whole-or-in-parts">Frequencies, whole or in parts</a></li><li><a href="#vfo-areas">VFO areas</a></li><li><a href="#choosing-what-to-show-with-if">Choosing what to show with if</a></li><li><a href="#group-mode">Group mode</a></li><li><a href="#user-settings-and-the-layout-menu">User settings and the Layout menu</a></li><li><a href="#signal-meter">Signal meter</a></li><li><a href="#segments-of-different-heights">Segments of different heights</a></li><li><a href="#signal-strength">Signal strength</a></li><li><a href="#several-meters-at-once">Several meters at once</a></li><li><a href="#tone-monitor">Tone Monitor</a></li><li><a href="#tuning-step">Tuning step</a></li><li><a href="#colours-that-follow-radio-state">Colours that follow radio state</a></li><li><a href="#redrawing-only-what-a-change-affects">Redrawing only what a change affects</a></li><li><a href="#from-text-to-screen">From text to screen</a></li><li><a href="#size-and-speed">Size and speed</a></li><li><a href="#open-questions">Open questions</a></li></ul></details></nav>
 <main>
-<p>Layouts are written in a language that reads like C. A web page or PC tool turns the text into compact data, and the radio draws from that data. Two sample screens with their settings come to 2,737 bytes.</p>
+<p>Layouts are written in a language that reads like C. A web page or PC tool turns the text into compact data, and the radio draws from that data. Two sample screens with their settings come to 2,587 bytes.</p>
 <p>This is a draft. A PC prototype runs everything below using the real nicFW font and text code, and nothing has been added to the firmware yet.</p>
 <p>The <a href="../uidesigner/index.html">layout designer</a> is a web page for trying layouts. It shows the display as you type, with controls for the state of a pretend radio. The work is on the main radio mode first, and other modes come later.</p>
 <h2 id="the-style-of-the-language">The style of the language</h2>
@@ -497,23 +497,23 @@ setting main_col    { label: &quot;Main colour&quot;; type: color; default: AMBE
 if (setting.meter == bar) { ... }
 text { value: vfo.letter; color: setting.main_col; }
 </code></pre>
-<p>Below, the same screen with its default settings, a mock-up of the Layout menu after some changes, and the screen after those changes. The menu was built from the compiled data. Its last six lines are the signal meter settings described in the next section.</p>
-<p><img loading="lazy" alt="The focus screen with a large channel name and a solid signal meter, the Layout menu with the layout’s four settings and the six meter settings, and the screen with a large frequency, a segmented meter and a blue VFO letter" src="images/image-cdfe190977091426.png" /></p>
+<p>Below, the same screen with its default settings, a mock-up of the Layout menu after some changes, and the screen after those changes. The menu was built from the compiled data and lists the layout’s own settings.</p>
+<p><img loading="lazy" alt="The focus screen with a large channel name and an amber VFO letter, the Layout menu with the layout’s four settings, and the screen with a large frequency and a blue VFO letter" src="images/image-cdfe190977091426.png" /></p>
 <ul>
 <li><strong>Four types:</strong> on/off, a choice from a list, a number with limits, and a colour. Each has a name and a default.</li>
 <li><strong>Saved separately from the layout.</strong> Each choice is stored under its setting’s name, so updating a layout doesn’t lose it. This takes about 4 bytes a setting.</li>
 <li><strong>Changes show at once.</strong> A setting counts as a value, so only the items that use it are redrawn.</li>
 <li><strong>Radio settings are read-only.</strong> A layout can show or test them, for example <code>radio.squelch</code>, but can’t change them. A shared layout can’t alter how a radio behaves.</li>
 </ul>
-<h2 id="signal-meter-and-the-settings-in-every-layout">Signal meter and the settings in every layout</h2>
+<h2 id="signal-meter">Signal meter</h2>
 <p>A <code>meter</code> is a bar made of segments, coloured as a gradient from its left edge to its right edge.</p>
 <pre><code>meter { x: 6; y: 6; width: 240; height: 14; value: vfo.signal_level; min: 0; max: 94; }
 </code></pre>
-<p>Its look comes from six settings that exist in every layout, so a layout doesn’t have to define them:</p>
+<p>Each meter has its own look. All of these can be left out:</p>
 <div class="wide"><table>
 <thead>
 <tr>
-<th>Setting</th>
+<th>Property</th>
 <th>What it sets</th>
 <th>Default</th>
 </tr>
@@ -530,40 +530,42 @@ text { value: vfo.letter; color: setting.main_col; }
 <td>0</td>
 </tr>
 <tr>
-<td><code>meter_unlit</code></td>
-<td>Colour of the unlit part</td>
-<td>Dark grey, <code>#20242C</code></td>
-</tr>
-<tr>
-<td><code>meter_left</code></td>
+<td><code>left_color</code></td>
 <td>Colour at the left edge</td>
-<td>Green, <code>#00FF00</code></td>
+<td><code>GREEN</code></td>
 </tr>
 <tr>
-<td><code>meter_middle</code></td>
+<td><code>middle_color</code></td>
 <td>Colour in the middle</td>
-<td>Yellow, <code>#FFFF00</code></td>
+<td><code>YELLOW</code></td>
 </tr>
 <tr>
-<td><code>meter_right</code></td>
+<td><code>right_color</code></td>
 <td>Colour at the right edge</td>
-<td>Red, <code>#FF0000</code></td>
+<td><code>RED</code></td>
+</tr>
+<tr>
+<td><code>unlit_color</code></td>
+<td>Colour of the unlit part</td>
+<td><code>DARK_GRAY</code>, which is <code>#20242C</code></td>
 </tr>
 </tbody>
 </table></div>
-<p>A layout that wants another look sets its own defaults. Any it leaves out keep the ones above:</p>
-<pre><code>setting segment_width { default: 4; }
-setting segment_gap   { default: 2; }
-setting meter_left    { default: #0060FF; }
+<p>This meter has wider segments with gaps, and a blue left edge:</p>
+<pre><code>color DEEP_BLUE = #0060FF;
+
+meter { x: 6; y: 6; width: 240; height: 14; value: vfo.signal_level; min: 0; max: 94;
+        segment_width: 4; segment_gap: 2; left_color: DEEP_BLUE; }
 </code></pre>
 <p>The prototype drew these four meters. The second and fourth are at S9 +20 dB, and the others at S9 +40 dB, which is full scale.</p>
 <p><img loading="lazy" alt="Four signal meters: solid with the default settings, 4-pixel segments with a 2-pixel gap, 10-pixel segments with a 3-pixel gap, and one with its own colours from blue through cyan to white" src="images/image-92e7d4d2533105ec.png" /></p>
 <ul>
-<li><strong>In the Layout menu.</strong> A layout with a meter lists the six settings after its own, so the user can change them too. A layout that doesn’t use them doesn’t list or store them.</li>
+<li><strong>In the Layout menu.</strong> To let the user change the look, define a setting and use it in the meter, for example <code>segment_gap: setting.gap;</code>. For a width or gap it must be a number setting of whole numbers within the limits above.</li>
 <li><strong>One colour for each segment.</strong> The gradient belongs to the meter’s full width, so a segment keeps its colour whatever the signal is.</li>
 <li><strong>Only what changes is drawn.</strong> A new signal level redraws just the segments between the old level and the new one.</li>
 <li><strong>Three signal values.</strong> <code>signal_level</code> is for meters, <code>smeter</code> is for text such as <code>"S" + vfo.smeter</code>, and <code>dbm</code> is the strength in dBm. They are described under Signal strength below.</li>
-<li><strong>Using the values elsewhere.</strong> They work like any setting, for example <code>color: setting.meter_left;</code>.</li>
+<li><strong>Colours that follow the radio.</strong> The four colours take whatever other elements take, including colour functions, tests and colour settings, for example <code>left_color: a.busy_lock == on ? WHITE : GREEN;</code>.</li>
+<li><strong>Older layouts.</strong> These were settings of every layout until 1 January 2027. A layout that still sets them gets a message that says what to write in the meter.</li>
 <li><code>bar</code> is still there for a plain bar in one colour.</li>
 </ul>
 <h2 id="segments-of-different-heights">Segments of different heights</h2>
@@ -721,7 +723,7 @@ text { color: rxfreq_col(vfo); value: vfo.rx_frequency; }
 <li><code>line 30: the text reaches 31 pixels below its area</code></li>
 </ul>
 <h2 id="size-and-speed">Size and speed</h2>
-<p>The two sample screens are 5,968 bytes of text and 2,737 bytes compiled, with their settings. The one with separate one, two and three VFO versions is 1,646 bytes. Ten screens that detailed would need about 16 KB, or four 4 KB flash sectors.</p>
+<p>The two sample screens are 5,968 bytes of text and 2,587 bytes compiled, with their settings. The one with separate one, two and three VFO versions is 1,676 bytes. Ten screens that detailed would need about 16 KB, or four 4 KB flash sectors.</p>
 <p>The storage map sets aside room in the external SPI flash for 8 layouts of 16 KB each, plus a separate 8 KB block for each layout’s saved settings. The code to load and save them isn’t written yet.</p>
 <p>Redraw times below are estimates from pixel counts, not measured on the radio.</p>
 <div class="wide"><table>
