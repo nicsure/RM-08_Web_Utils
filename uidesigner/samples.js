@@ -419,4 +419,32 @@ screen main {
 }
 `
 };
+/* The main radio with a second screen */
+SAMPLES['Scanning screen'] = SAMPLES['Main radio'].replace('// Main radio screen', '// The main radio, and another screen while it scans').replace('// The user changes these', `// Another screen than "main", and when it is shown. The first condition that is true decides
+screens {
+  scanning: radio.op_mode == scanning;
+}
+
+// The user changes these`) + `
+// The state says "Scanning", or "Scan monitor" while it is stopped on a signal
+screen scanning {
+  status;
+  area scan(active) {
+    y: 28; width: 320; height: 212;
+    text { x: 4; y: 4; width: 312; font: title; italic: on; align: center; narrow: on; color: rxfreq_col(vfo); value: vfo.state; }
+    row {
+      x: 4; y: 62; width: 312; align: center; narrow: on;
+      text { font: freq; color: rxfreq_col(vfo); value: vfo.rx_frequency; decimals: 3; }
+      text { font: tail; color: rxfreq_col(vfo); value: vfo.rx_frequency_part; from: 4; to: 5; }
+    }
+    if (vfo.mode != frequency) {
+      text { x: 6; y: 138; width: 308; font: line; align: center; scroll: on; value: "Ch " + vfo.channel_number + "   " + vfo.channel_name; }
+    } else {
+      text { x: 160; y: 138; font: line; align: center; value: "Step " + vfo.step + " kHz"; }
+    }
+    meter { x: 6; y: 178; width: 270; height: 28; value: vfo.signal_level; min: 0; max: 94; segment_width: 6; segment_gap: 2; graduation: 0.2 to 1.0; }
+    text  { x: 314; y: 184; font: label; align: right; color: GRAY; value: "S" + vfo.smeter; }
+  }
+}
+`;
 if (typeof module !== 'undefined') module.exports = SAMPLES;

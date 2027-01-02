@@ -5,7 +5,7 @@ const UI = (() => {
 'use strict';
 
 /* ------------------------------------------------------------------ names known to the firmware */
-const GLOBALS = ['time', 'voltage', 'tx_time', 'vfo_count', 'radio.squelch', 'radio.signal_level', 'radio.smeter', 'radio.dbm', 'time.hour', 'time.minute', 'time.second'];
+const GLOBALS = ['time', 'voltage', 'tx_time', 'vfo_count', 'radio.squelch', 'radio.signal_level', 'radio.smeter', 'radio.dbm', 'time.hour', 'time.minute', 'time.second', 'radio.op_mode'];
 const FIELDS = ['state', 'letter', 'channel_name', 'rx_frequency', 'rx_tone', 'modulation', 'bandwidth', 'smeter',
   'channel_number', 'tx_power', 'mode', 'tx_frequency', 'tx_tone', 'busy_lock', 'reversed', 'scramble', 'pttid', 'pttid_type',
   'group_name', 'group_number', 'signal_level', 'dbm', 'heard_tone', 'step', 'pttid_code'];
@@ -13,10 +13,10 @@ const ROLES = ['', 'a', 'b', 'c', 'active', 'inactive1', 'inactive2'];
 const STATES = ['none', 'squelch_closed', 'squelch_open', 'scanning', 'scan_monitor', 'transmit'];
 const OFFON = ['off', 'on'];
 /* Fields held as a number: the words a condition can test, and the text that is shown */
-const ENUMS = { state: STATES, mode: ['frequency', 'channel', 'group'], modulation: ['FM', 'AM', 'USB', 'LSB'], bandwidth: ['wide', 'narrow'],
+const ENUMS = { op_mode: ['normal', 'scanning', 'transmit'], state: STATES, mode: ['frequency', 'channel', 'group'], modulation: ['FM', 'AM', 'USB', 'LSB'], bandwidth: ['wide', 'narrow'],
   pttid: ['none', 'bot', 'eot', 'both'], pttid_type: ['DTMF', 'MDC1200'], busy_lock: OFFON, reversed: OFFON, scramble: OFFON,
   rx_tone: ['none'], tx_tone: ['none'], heard_tone: ['none'], tx_power: ['no_transmit', 'zero', 'very_low', 'low', 'medium', 'high', 'very_high'] };
-const LABELS = { state: ['', 'Squelch closed', 'Squelch open', 'Scanning', 'Scan monitor', 'Transmit'], mode: ['Frequency', 'Channel', 'Group'],
+const LABELS = { op_mode: ['Normal', 'Scanning', 'Transmit'], state: ['', 'Squelch closed', 'Squelch open', 'Scanning', 'Scan monitor', 'Transmit'], mode: ['Frequency', 'Channel', 'Group'],
   modulation: ['FM', 'AM', 'USB', 'LSB'], bandwidth: ['Wide', 'Narrow'], pttid: ['None', 'BOT', 'EOT', 'Both'], pttid_type: ['DTMF', 'MDC1200'],
   busy_lock: ['Off', 'On'], reversed: ['Off', 'On'],
   tx_power: ['No transmit', 'Zero', 'Very low', 'Low', 'Medium', 'High', 'Very high'] };
@@ -40,7 +40,7 @@ const SHADES = { left_color: 'GREEN', middle_color: 'YELLOW', right_color: 'RED'
 const MOVED = { segment_width: 'segment_width', segment_gap: 'segment_gap', meter_left: 'left_color', meter_middle: 'middle_color', meter_right: 'right_color', meter_unlit: 'unlit_color' };   // these were settings once
 const NOCOL = 127, AND = 0xf0, OR = 0xf1, NOT = 0xf2;
 const PROPS = {
-  text: ['x', 'y', 'align', 'font', 'font_height', 'font_width', 'font_weight', 'color', 'value', 'decimals', 'from', 'to', 'width', 'narrow', 'scroll', 'height', 'valign'],
+  text: ['x', 'y', 'align', 'font', 'font_height', 'font_width', 'font_weight', 'italic', 'color', 'value', 'decimals', 'from', 'to', 'width', 'narrow', 'scroll', 'height', 'valign'],
   icon: ['x', 'y', 'align', 'font', 'font_height', 'font_width', 'font_weight', 'color', 'value', 'height', 'valign'],
   row: ['x', 'y', 'align', 'width', 'narrow', 'scroll', 'height', 'valign'],
   box: ['x', 'y', 'width', 'height', 'corner', 'fill', 'outline', 'line_width'],
@@ -157,10 +157,14 @@ function pack(line, format, ...values) {
 }
 const codes = s => Array.from(s, c => c.charCodeAt(0));
 
-/* Returns { bytes, screens, sizes, sources }. sources[screen][n] = where element n came from: a list of
+const ITEMS = 112, IN_ROW = 12, SCREENS = 16;       // what the radio has room for: elements of one screen, texts and icons in one row, screens
+
+/* Returns { bytes, screens, sizes, sources, rules, notes }. screens[0] is used when no condition is met. rules = whether there is a "screens" block.
+   notes = [line, text], things that are not wrong but may be a mistake. sources[screen][n] = where element n came from: a list of
    [first line, last line], the element itself first, then the views, ifs and areas around it. */
 function compile(src) {
-  const colors = new Map(), palette = [], settings = new Map(), fonts = new Map(), views = new Map(), funcs = new Map(), screens = new Map(), table = [];
+  const colors = new Map(), palette = [], settings = new Map(), fonts = new Map(), views = new Map(), funcs = new Map(), screens = new Map(), table = [], notes = [];
+  let when = null;                                // the "screens" block
   for (const [k, ...c] of BUILTIN) { colors.set(k, palette.length); palette.push(rgb(...c)); }
   colors.set('GREY', colors.get('GRAY')); colors.set('DARK_GREY', colors.get('DARK_GRAY'));
 
@@ -173,6 +177,13 @@ function compile(src) {
 
   for (const d of parse(src)) {
     const n = d.line, k = d.name, b = d.body;
+    if (d.kind === 'screens') {
+      if (when) fail(n, 'there can only be one "screens" block');
+      if (k || d.value || d.arg) fail(n, '"screens" is followed by "{", then name: condition; for each screen');
+      if (b.items.length) fail(b.items[0].line, 'in "screens", write the name of a screen, ":" and its condition');
+      when = d;
+      continue;
+    }
     if (!['color', 'setting', 'font', 'view', 'screen'].includes(d.kind)) fail(n, `did not expect "${d.kind}"`);
     if (!k || !/^[A-Za-z_]\w*$/.test(k)) fail(n, `a ${d.kind} needs a name`);
     if (d.value && d.kind !== 'color') fail(n, `did not expect "=" after "${k}"`);
@@ -207,6 +218,19 @@ function compile(src) {
     } else ({ font: fonts, view: views, screen: screens })[d.kind].set(k, d);
   }
   if (!screens.size) fail(1, 'the layout needs a screen, such as: screen main { }');
+
+  if (screens.size > SCREENS) fail([...screens.values()][SCREENS].line, `a layout can have at most ${SCREENS} screens`);
+  if (when) {
+    const listed = when.body.props;
+    if (!screens.has('main')) fail(when.line, 'a layout with a "screens" block needs a "screen main", which is used when no condition is met');
+    for (const [k, q] of listed) {
+      if (k === 'main') fail(q.line, '"main" needs no condition: it is used when no other condition is met');
+      if (!screens.has(k)) fail(q.line, `there is no "screen ${k}"`);
+    }
+    for (const [k, d] of screens) if (k !== 'main' && !listed.has(k)) fail(d.line, `"${k}" is never used: give it a condition in "screens"`);
+  }
+  const order = [...screens.keys()].sort((a, b) => (b === 'main') - (a === 'main'));       // the one to fall back on comes first
+  if (!when) for (const k of order.slice(1)) notes.push([screens.get(k).line, `"${k}" is never used on the radio: give it a condition, such as screens { ${k}: radio.op_mode == scanning; }`]);
 
   const names = [...settings.keys()];
   const setting = x => x.startsWith('setting.') ? settings.get(x.slice(8)) : undefined;
@@ -259,7 +283,7 @@ function compile(src) {
     };
     const value = t => {
       const name = OLD[t] || t, f = name.split('.').pop(), i = vid(name, vfo, n), S = setting(name);
-      if (S ? S.kind !== 2 : i < 32 ? name === 'time' : !NUMBERS.includes(f)) fail(n, `"${t}" is not a number, so it cannot be used in a sum`);
+      if (S ? S.kind !== 2 : i < 32 ? name === 'time' || name === 'radio.op_mode' : !NUMBERS.includes(f)) fail(n, `"${t}" is not a number, so it cannot be used in a sum`);
       const scale = S ? S.scale : TENTHS.includes(f) ? 10 : f === 'step' ? 100 : f.endsWith('_frequency') ? 1e6 : 1, b = push(3, i);
       return scale === 1 ? b : [...b, ...constant(scale, t), ...pull([7])];             // in the units it is shown in
     };
@@ -368,6 +392,12 @@ function compile(src) {
     if (w && x + w > right) fail(n, `${what} reaches ${x + w - right} pixels past the right edge of its area`);
     return [w, mode];
   };
+  /* how far a text leans, in degrees */
+  const italic = (b, n) => {
+    const v = prop(b, 'italic', ['off']), a = v[0] === 'on' ? 12 : v[0] === 'off' ? 0 : int(v, 'italic', n);
+    if (!(a >= 0 && a <= 30)) fail(n, '"italic" is on, off or 1 to 30 degrees');
+    return a;
+  };
   /* the height of a text, icon or row that owns more than its letters, 0 = no more, and where the letters go in it: 0 not said, 1 top, 2 middle, 3 bottom.
      h = what the letters need */
   const upright = (b, h, n) => {
@@ -412,6 +442,7 @@ function compile(src) {
   const align = (b, n) => { const i = ['left', 'center', 'right'].indexOf(prop(b, 'align', ['left'])[0]); return i < 0 ? fail(n, '"align" is left, center or right') : i; };
   const inside = (x, y, w, h, what, n) => { if (w < 1 || h < 1 || x < 0 || y < 0 || x + w > 320 || y + h > 240) fail(n, `the ${what} is partly off the screen`); };
 
+  let used;                                      // elements in the current screen, as the radio counts them
   let places;                                   // the current screen's sources
   /* area = [bottom, right] in screen pixels, or null inside a row. around = source lines of what this is in */
   const walk = (b, ox, oy, vfo, area, around, depth = 0) => {
@@ -458,6 +489,8 @@ function compile(src) {
         }
         const line = Math.max(up + down, tall), [ht, va] = upright(q, line, n), over = oy + y + Math.max(line, ht) - area[0];
         if (over > 0) fail(n, `the row reaches ${over} pixels below its area`);
+        if (q.items.length > IN_ROW) fail(n, `a row can hold at most ${IN_ROW} texts and icons`);
+        used++;
         const keep = places; places = [];
         const sub = walk(q, 0, 0, vfo, null, here, depth);
         places = keep; places.push(here);
@@ -466,7 +499,7 @@ function compile(src) {
       }
       if (!['text', 'icon', 'box', 'circle', 'line', 'bar', 'meter'].includes(d.kind)) fail(n, `no element or view "${d.kind}"`);
       if (q.items.length) fail(q.items[0].line, `did not expect "${q.items[0].kind}" inside "${d.kind}"`);
-      let [conds, col] = colour(prop(q, 'color', ['WHITE']), vfo, n), nf = 0, rec;
+      let [conds, col] = colour(prop(q, 'color', ['WHITE']), vfo, n), nf = 0, rec, lean = 0;
       if (d.kind === 'text') {
         allowed(q, PROPS.text, 'text');
         const v = prop(q, 'value', []);
@@ -476,6 +509,7 @@ function compile(src) {
         const [ht, va] = upright(q, h, n), low = oy + y + Math.max(h, ht) - (area ? area[0] : 0);
         if (area && low > 0) fail(n, `the text reaches ${low} pixels below its area`);
         need(q, 'value', 'text', n);
+        lean = italic(q, n);
         const tb = [];
         for (let i = 0; ;) {
           const t = v[i];
@@ -490,7 +524,7 @@ function compile(src) {
           if (++i === v.length) break;
           if (v[i++] !== '+') fail(n, 'join texts with "+"');
         }
-        nf = ht; rec = [...pack(n, 'hBBBBHBB', ox + x, oy + y, al | va << 2, fi, col, wd, mode, tb.length), ...tb];
+        nf = ht; rec = [...pack(n, 'hBBBBHBB', ox + x, oy + y, al | va << 2 | (lean & 15) << 4, fi, col, wd, mode, tb.length), ...tb];
       } else if (d.kind === 'icon') {
         allowed(q, PROPS.icon, 'an icon');
         const [x, y] = xy(q, n), al = align(q, n), [fi, h] = font(q, n), v = one(need(q, 'value', 'an icon', n), 'value', n), k = ICONS.indexOf(v === 'no_transmit' ? 'power_0' : v);
@@ -553,17 +587,19 @@ function compile(src) {
       }
       const c = conds.flatMap(([e, k]) => [e.length, k, ...e]), size = rec.length + c.length + 4;
       if (size > 255) fail(n, 'this element is too long');
-      out = out.concat([size, { text: 0, icon: 0, box: 1, circle: 1, bar: 2, meter: 6, line: 7 }[d.kind], conds.length, nf], rec, c);
-      places.push(here);
+      out = out.concat([size, { text: 0, icon: 0, box: 1, circle: 1, bar: 2, meter: 6, line: 7 }[d.kind] | lean & 16, conds.length, nf], rec, c);
+      places.push(here); used++;
     }
     return out;
   };
 
   const scr = [], sources = [], sizes = {};
-  for (const [k, d] of screens) {
+  for (const k of order) {
+    const d = screens.get(k);
     for (const [p, q] of d.body.props) fail(q.line, `a screen has no property "${p}"`);
-    places = [];
+    places = []; used = 0;
     const b = walk(d.body, 0, 0, null, [240, 320], [[d.line, d.end]]);
+    if (used > ITEMS) fail(d.line, `"${k}" has ${used} elements, and the radio has room for ${ITEMS} on one screen`);
     scr.push(b); sources.push(places); sizes[k] = b.length;
   }
   const z = t => [...codes(bytesOf(t)), 0], own = BUILTIN.length;
@@ -577,9 +613,13 @@ function compile(src) {
   if ([...settings.values()].some(S => S.kind === 3)) for (const [k, i] of colors) if (i >= own) sb = sb.concat(z(k));   // names of the layout's own colours, for the menu
   sizes.settings = sb.length;
   scr.forEach((b, i) => { dirs = dirs.concat(pack(1, 'BHH', i, off, b.length)); off += b.length; });
-  const bytes = Uint8Array.from([...codes('NUI1'), table.length, scr.length, palette.length - own, settings.size, ...pack(1, 'H', sb.length), ...table.flat(),
+  let rules = [];                                  // the number of a screen, and its condition
+  if (when) for (const [k, q] of when.body.props) { const e = cond(q.v, null, q.line); if (e.length > 255) fail(q.line, 'this condition is too long'); rules = rules.concat(order.indexOf(k), e.length, e); }
+  sizes.screens = rules.length;
+  if (rules.length) dirs = dirs.concat(pack(1, 'H', rules.length), rules);
+  const bytes = Uint8Array.from([...codes('NUI1'), table.length, scr.length | (rules.length ? 128 : 0), palette.length - own, settings.size, ...pack(1, 'H', sb.length), ...table.flat(),
     ...palette.slice(own).flatMap(c => [c & 255, c >> 8]), ...sb, ...dirs, ...scr.flat()]);
-  return { bytes, screens: [...screens.keys()], sizes, sources };
+  return { bytes, screens: order, sizes, sources, rules: rules.length > 0, notes };
 }
 
 /* ------------------------------------------------------------------ the radio's drawing code */
@@ -591,13 +631,20 @@ function start(wasm) {
   api.fb = fb;
 }
 const put = t => { const n = Math.min(t.length, 1023); for (let i = 0; i < n; i++) text[i] = t.charCodeAt(i); text[n] = 0; };
-const use = st => C.style(st.size, st.aspect, st.weight, st.fore, st.back, st.icon ? 1 : 0);
+const use = st => C.style(st.size, st.aspect, st.weight, st.fore, st.back, st.icon ? 1 : 0, st.italic);
 const width = (t, st) => { use(st); put(t); return C.width(); };
-const drawText = (x, y, t, st) => { use(st); put(t); C.draw(x, y); };
+const drawText = (x, y, t, st, from) => { use(st); put(t); C.draw(x, y, from); };      // the letters from a number on. x = where the whole text begins
+/* the number of the first letter that has to be drawn again when b takes the place of a */
+const firstNew = (a, b, st) => {
+  let n = 0;
+  while (n < Math.min(a.length, b.length) && a[n] === b[n]) n++;
+  if (n && n === b.length && st.italic && b[--n] === '\xB0' && n && b[n - 1] === '\xC2') n--;      // it is the last one now, with room after it that it leans into
+  return n;
+};
 
 /* ------------------------------------------------------------------ bytes to screen */
 /* R, the state of the radio: { time, voltage (in 0.1 V), tx_time, 'radio.squelch', 'time.hour' (0 to 23), 'time.minute', 'time.second', enabled: 'abc', active: 'a',
-   'radio.signal_level', 'radio.smeter', 'radio.dbm': what the receiver hears now, whichever VFO it is on,
+   'radio.op_mode': 0 normal, 1 scanning, 2 transmit, 'radio.signal_level', 'radio.smeter', 'radio.dbm': what the receiver hears now, whichever VFO it is on,
   
    vfos: { a: { a value for each field } ... }, set: [the value of each layout setting] } */
 function who(R, r) {
@@ -626,18 +673,23 @@ const hit = (a, b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + 
 class Screen {
   constructor(bytes, index) {
     this.b = bytes; this.v = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
-    const [ns, nsc, npal, nset] = bytes.slice(4, 8), nsb = this.u16(8);
+    const [ns, many, npal, nset] = bytes.slice(4, 8), nsb = this.u16(8), nsc = many & 127;
     let p = 10;
     this.styles = Array.from({ length: ns }, (_, i) => ({ size: this.u16(p + i * 4) / 16, aspect: bytes[p + i * 4 + 2] / 50, weight: bytes[p + i * 4 + 3] / 8 })); p += ns * 4;
     this.pal = [...BUILTIN.map(c => rgb(...c.slice(1))), ...Array.from({ length: npal }, (_, i) => this.u16(p + i * 2))]; p += npal * 2;
     this.readSettings(p, nset, npal, p + nsb); p += nsb;
     const o = this.u16(p + index * 5 + 1), len = this.u16(p + index * 5 + 3);
-    p += nsc * 5 + o;
+    p += nsc * 5;
+    this.rules = [];                              // [number of a screen, its condition]: the first that is true decides, else it is screen 0
+    if (many & 128) { const end = p + 2 + this.u16(p); p += 2; while (p < end) { this.rules.push([bytes[p], bytes.slice(p + 2, p + 2 + bytes[p + 1])]); p += 2 + bytes[p + 1]; } }
+    p += o;
     this.items = []; this.first = true; this.seen = new Map(); this.warn = new Map();
     this.tree = this.load(p, p + len);
     this.items.forEach((it, i) => { it.no = i; });
     this.watch = [...new Set(this.items.flatMap(i => [...i.deps]))];
   }
+  /* the number of the screen that belongs to the present state of the radio */
+  which(R) { const r = this.rules.find(([, ex]) => this.test(ex, R)); return r ? r[0] : 0; }
   u16(p) { return this.v.getUint16(p, true); }
   i16(p) { return this.v.getInt16(p, true); }
   readSettings(p, n, npal, end) {
@@ -667,7 +719,7 @@ class Screen {
       it.nc = b[at + 2]; it.nf = b[at + 3]; it.conds = []; it.deps = new Set();
       let q = at + 4, cols;
       if (it.k === 0) {
-        Object.assign(it, { x: this.i16(q), y: b[q + 2], al: b[q + 3] & 3, va: b[q + 3] >> 2, h: it.nf, si: b[q + 4], col: b[q + 5], w: this.u16(q + 6), mode: b[q + 8], tok: [], sc: null });
+        Object.assign(it, { x: this.i16(q), y: b[q + 2], al: b[q + 3] & 3, va: b[q + 3] >> 2 & 3, lean: b[q + 3] >> 4 | b[at + 1] & 16, h: it.nf, si: b[q + 4], col: b[q + 5], w: this.u16(q + 6), mode: b[q + 8], tok: [], sc: null });
         const stop = q + 10 + b[q + 9]; q += 10; cols = [it.col];
         if (q < stop && (b[q] === 2 || b[q] === 3)) { it.icon = [b[q], b[q + 1]]; if (b[q] === 2) it.deps.add(b[q + 1]); q = stop; }
         while (q < stop) if (b[q] === 1) { it.tok.push([b[q + 1], b[q + 2]]); it.deps.add(b[q + 1]); q += 3; } else it.tok.push(String.fromCharCode(b[q++]));
@@ -908,7 +960,7 @@ class Screen {
         const f = String(Math.floor(v % 1000000 / 10)).padStart(5, '0'), mhz = String(Math.floor(v / 1000000));
         const part = d !== 255 && d >= 128, lo = part ? (d - 128) >> 3 : 0, hi = part ? (d - 128) & 7 : Math.min(d, 5);
         t += lo ? f.slice(lo - 1, hi) : mhz + (hi ? '.' + f.slice(0, hi) : '');
-      } else if (LABELS[name]) t += LABELS[name][v];
+      } else if (LABELS[name.replace('radio.', '')]) t += LABELS[name.replace('radio.', '')][v];
       else if (name.endsWith('_tone')) t += tone(v);
       else if (name === 'scramble') t += v ? v * 100 : 'Off';                   // kept in hundreds of Hz, shown in Hz
       else if (name === 'pttid_code') t += v.toString(16).toUpperCase().padStart(4, '0');
@@ -918,7 +970,7 @@ class Screen {
     }
     return t;
   }
-  style(it, aspect = 1) { const s = this.styles[it.si]; return { size: s.size, aspect: Math.fround(s.aspect * aspect), weight: s.weight, fore: 0, back: 0, icon: !!it.icon }; }
+  style(it, aspect = 1) { const s = this.styles[it.si]; return { size: s.size, aspect: Math.fround(s.aspect * aspect), weight: s.weight, fore: 0, back: 0, icon: !!it.icon, italic: it.lean }; }
   fits(t, st, w) { let n = t.length; while (n && width(t.slice(0, n), st) > w) n--; return t.slice(0, n); }   // whole characters only
   scrolled(it, t, st, long) {
     const PAUSE = 1500, step = Math.floor(1000 / (it.mode >> 2)), end = () => width(t.slice(it.sc.pos), st) <= it.w;
@@ -948,13 +1000,13 @@ class Screen {
     const [bx, bw] = it.h && it.w ? [it.x, it.w] : [x0, W];                     // with a height, the whole box belongs to the text
     let cut = 0;
     if (o) {
-      if (o.col === col && o.x === x0 && o.aspect === st.aspect) while (cut < Math.min(t.length, o.t.length) && t[cut] === o.t[cut]) cut++;
+      if (o.col === col && o.x === x0 && o.aspect === st.aspect) cut = firstNew(o.t, t, st);
       const [ty, th] = it.w ? [y, H] : [it.y, all];
       this.fill(o.x, ty, Math.min(x0 - o.x, o.W), th, back);
       const e = Math.max(x0 + W, o.x); this.fill(e, ty, o.x + o.W - e, th, back);
     } else if (it.h) { this.fill(bx, y, x0 - bx, H, back); this.fill(x0 + W, y, bx + bw - x0 - W, H, back); }
     if (it.h && !(o && o.back === back && (it.w || o.x === x0 && o.W === W))) { this.fill(bx, it.y, bw, y - it.y, back); this.fill(bx, y + H, bw, it.y + all - y - H, back); }
-    drawText(x0 + width(t.slice(0, cut), st), y, t.slice(cut), st);
+    drawText(x0, y, t, st, cut);
     it.last = { t, col, x: x0, W, aspect: st.aspect, back, rect: [bx, it.y, bw, all] };
   }
   /* Texts one after the other on the same baseline. One with a height and a "valign" goes by its own box instead, which starts at the top of the row */
@@ -991,14 +1043,14 @@ class Screen {
       if (same) {
         const p = o.runs[i];
         if (p.t === q.t && p.col === q.col) return;
-        if (p.col === q.col) while (cut < Math.min(q.t.length, p.t.length) && q.t[cut] === p.t[cut]) cut++;
+        if (p.col === q.col) cut = firstNew(p.t, q.t, q.st);
       } else {                                  // above and below the letters: taller ones may have been there
         const X = x0 + q.x, tall = it.h ? all : it.runs[i].h, c = o ? o.back : back;
         const clear = (x, w, h, c) => { this.fill(x, it.y, w, Math.min(dy + q.y, h), c); this.fill(x, it.y + dy + q.y + q.h, w, h - dy - q.y - q.h, c); };
         if (was && !still && tall < all) { const l = Math.max(X, was.x); clear(l, Math.min(X + q.W, was.x + was.W) - l, all, c); }
         if (tall) clear(X, q.W, tall, back);
       }
-      drawText(x0 + q.x + width(q.t.slice(0, cut), q.st), it.y + dy + q.y, q.t.slice(cut), q.st);
+      drawText(x0 + q.x, it.y + dy + q.y, q.t, q.st, cut);
     });
     it.last = { runs, back, x: x0, W: x, rect: [bx, it.y, bw, all] };
   }

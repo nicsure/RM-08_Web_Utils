@@ -168,6 +168,24 @@ row {
 - The height has to be at least what the letters need. The designer gives the smallest number that works if it is too low.
 - A height is never needed just to keep the screen clean: texts and rows also clear what they leave behind without one.
 
+## Italic text
+
+`italic: on;` makes a text lean to the right. Each point of a letter moves sideways by its height above the bottom of the line, so nothing moves at the bottom and the top moves most.
+
+```
+text { x: 10; y: 60; font: title; italic: on; value: vfo.channel_name; }
+
+row {
+  x: 4; y: 42; width: 312; align: center; narrow: on;
+  text { font: freq; italic: 20; value: vfo.rx_frequency; decimals: 3; }
+  text { font: tail; italic: 20; value: vfo.rx_frequency_part; from: 4; to: 5; }
+}
+```
+
+- **How far.** `on` is 12 degrees. A number from 1 to 30 sets it in degrees, for letters as wide as they were designed. Narrower letters lean less, because the whole letter is squeezed.
+- **Spacing.** The distance between letters stays the same. The text gets a few pixels more at its end for the last letter, and `width`, `align`, `narrow` and `scroll` count them.
+- **In a row** each text has its own `italic`. Icons always stay upright.
+
 ## VFO values and global values
 
 Every live value is one of two types, and its name shows which.
@@ -295,6 +313,42 @@ These fields are compared with words:
 | `busy_lock`, `reversed`, `scramble` | `on`, `off`, or the name alone: `if (vfo.reversed)` |
 | `pttid` | `none`, `bot`, `eot`, `both` |
 | `pttid_type` | `DTMF`, `MDC1200` |
+
+## Several screens, and when each is shown
+
+A layout can hold more screens than `main`. A `screens` block lists the others, each with the condition it is shown on:
+
+```
+screens {
+  sending:  radio.op_mode == transmit;
+  scanning: radio.op_mode == scanning;
+}
+
+screen main { ... }
+screen sending { ... }
+screen scanning { ... }
+```
+
+- **The order counts.** The first condition that is true decides. When none is true, `main` is shown.
+- **Conditions** are the same as in `if`, so they can also test a VFO by name, the supply voltage or one of the layout’s own settings, for example `low: voltage < 11.5 && !setting.hide_alert;`.
+- **`radio.op_mode`** is what the radio as a whole is doing: `normal`, `scanning` or `transmit`. It stays `scanning` while a scan is stopped on a signal, and `vfo.state` tells the two apart. More words will follow, for example for a menu.
+- **Shared by all screens:** colours, fonts, views and settings. A setting keeps its value when the screen changes.
+- **No flicker.** The radio draws the new screen straight over the old one, without clearing in between.
+- **Mistakes that are reported:** a screen in the list that does not exist, a screen that is missing from the list, and a layout with a `screens` block but no `main`.
+
+The block is optional. A layout without it shows `main`, or its first screen if there is no `main`.
+
+| Limit | Value |
+| --- | --- |
+| Screens in a layout | 16 |
+| Elements on one screen, counting every branch of an `if` and each use of a view | 112 |
+| Texts and icons in one row | 12 |
+| Settings in a layout | 32 |
+| Compiled size of the whole layout | 16,384 bytes |
+
+Only the screen that is shown takes up the radio’s memory, so more screens cost space in the layout but no RAM.
+
+In the designer, “Follow the radio” shows the screen the radio would show for the values that are set there. The buttons beside it show one screen all the time. The sample “Scanning screen” is the main radio with a second screen.
 
 ## Group mode
 
@@ -525,7 +579,7 @@ The prototype was tested with 5,000 rounds of random changes on each of four lay
 1. The user edits the text in a web page, with a live preview like the pictures above.
 2. The page checks it and compiles it to compact data.
 3. The page sends the data to the radio over the USB COM port.
-4. The radio picks the screen for its current mode and draws it.
+4. The radio picks the screen whose condition is true, or main, and draws it.
 5. While running, the radio compares each item with what it last drew, and redraws only what changed.
 
 Compiling off the radio keeps the firmware small and catches mistakes before they reach the radio. The original text can be stored beside the data, so a layout can be read back and edited. The firmware needs built-in layouts for any screen that is missing or damaged.

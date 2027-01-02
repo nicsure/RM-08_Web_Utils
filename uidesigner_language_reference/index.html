@@ -45,7 +45,7 @@ img{max-width:100%;height:auto;border-radius:4px}
 <p><a href="../index.html">All web tools</a><a href="../uidesigner/index.html">Layout designer</a></p>
 <h1>nicFW RM-08 layout language reference</h1>
 </header>
-<nav aria-label="Contents"><details open><summary>Contents</summary><ul><li><a href="#the-style-of-the-language">The style of the language</a></li><li><a href="#text-boxes-circles-and-lines">Text, boxes, circles and lines</a></li><li><a href="#lines-that-turn">Lines that turn</a></li><li><a href="#icons">Icons</a></li><li><a href="#transmit-power-levels">Transmit power levels</a></li><li><a href="#text-width-and-scrolling">Text width and scrolling</a></li><li><a href="#text-height-and-vertical-alignment">Text height and vertical alignment</a></li><li><a href="#vfo-values-and-global-values">VFO values and global values</a></li><li><a href="#frequencies-whole-or-in-parts">Frequencies, whole or in parts</a></li><li><a href="#vfo-areas">VFO areas</a></li><li><a href="#choosing-what-to-show-with-if">Choosing what to show with if</a></li><li><a href="#group-mode">Group mode</a></li><li><a href="#user-settings-and-the-layout-menu">User settings and the Layout menu</a></li><li><a href="#signal-meter">Signal meter</a></li><li><a href="#segments-of-different-heights">Segments of different heights</a></li><li><a href="#signal-strength">Signal strength</a></li><li><a href="#several-meters-at-once">Several meters at once</a></li><li><a href="#tone-monitor">Tone Monitor</a></li><li><a href="#tuning-step">Tuning step</a></li><li><a href="#colours-that-follow-radio-state">Colours that follow radio state</a></li><li><a href="#redrawing-only-what-a-change-affects">Redrawing only what a change affects</a></li><li><a href="#from-text-to-screen">From text to screen</a></li><li><a href="#size-and-speed">Size and speed</a></li><li><a href="#open-questions">Open questions</a></li></ul></details></nav>
+<nav aria-label="Contents"><details open><summary>Contents</summary><ul><li><a href="#the-style-of-the-language">The style of the language</a></li><li><a href="#text-boxes-circles-and-lines">Text, boxes, circles and lines</a></li><li><a href="#lines-that-turn">Lines that turn</a></li><li><a href="#icons">Icons</a></li><li><a href="#transmit-power-levels">Transmit power levels</a></li><li><a href="#text-width-and-scrolling">Text width and scrolling</a></li><li><a href="#text-height-and-vertical-alignment">Text height and vertical alignment</a></li><li><a href="#italic-text">Italic text</a></li><li><a href="#vfo-values-and-global-values">VFO values and global values</a></li><li><a href="#frequencies-whole-or-in-parts">Frequencies, whole or in parts</a></li><li><a href="#vfo-areas">VFO areas</a></li><li><a href="#choosing-what-to-show-with-if">Choosing what to show with if</a></li><li><a href="#several-screens-and-when-each-is-shown">Several screens, and when each is shown</a></li><li><a href="#group-mode">Group mode</a></li><li><a href="#user-settings-and-the-layout-menu">User settings and the Layout menu</a></li><li><a href="#signal-meter">Signal meter</a></li><li><a href="#segments-of-different-heights">Segments of different heights</a></li><li><a href="#signal-strength">Signal strength</a></li><li><a href="#several-meters-at-once">Several meters at once</a></li><li><a href="#tone-monitor">Tone Monitor</a></li><li><a href="#tuning-step">Tuning step</a></li><li><a href="#colours-that-follow-radio-state">Colours that follow radio state</a></li><li><a href="#redrawing-only-what-a-change-affects">Redrawing only what a change affects</a></li><li><a href="#from-text-to-screen">From text to screen</a></li><li><a href="#size-and-speed">Size and speed</a></li><li><a href="#open-questions">Open questions</a></li></ul></details></nav>
 <main>
 <p>Layouts are written in a language that reads like C. A web page or PC tool turns the text into compact data, and the radio draws from that data. Two sample screens with their settings come to 2,587 bytes.</p>
 <p>This is a draft. A PC prototype runs everything below using the real nicFW font and text code, and nothing has been added to the firmware yet.</p>
@@ -261,6 +261,21 @@ row {
 <li>The height has to be at least what the letters need. The designer gives the smallest number that works if it is too low.</li>
 <li>A height is never needed just to keep the screen clean: texts and rows also clear what they leave behind without one.</li>
 </ul>
+<h2 id="italic-text">Italic text</h2>
+<p><code>italic: on;</code> makes a text lean to the right. Each point of a letter moves sideways by its height above the bottom of the line, so nothing moves at the bottom and the top moves most.</p>
+<pre><code>text { x: 10; y: 60; font: title; italic: on; value: vfo.channel_name; }
+
+row {
+  x: 4; y: 42; width: 312; align: center; narrow: on;
+  text { font: freq; italic: 20; value: vfo.rx_frequency; decimals: 3; }
+  text { font: tail; italic: 20; value: vfo.rx_frequency_part; from: 4; to: 5; }
+}
+</code></pre>
+<ul>
+<li><strong>How far.</strong> <code>on</code> is 12 degrees. A number from 1 to 30 sets it in degrees, for letters as wide as they were designed. Narrower letters lean less, because the whole letter is squeezed.</li>
+<li><strong>Spacing.</strong> The distance between letters stays the same. The text gets a few pixels more at its end for the last letter, and <code>width</code>, <code>align</code>, <code>narrow</code> and <code>scroll</code> count them.</li>
+<li><strong>In a row</strong> each text has its own <code>italic</code>. Icons always stay upright.</li>
+</ul>
 <h2 id="vfo-values-and-global-values">VFO values and global values</h2>
 <p>Every live value is one of two types, and its name shows which.</p>
 <div class="wide"><table>
@@ -450,6 +465,58 @@ screen focus {
 </tr>
 </tbody>
 </table></div>
+<h2 id="several-screens-and-when-each-is-shown">Several screens, and when each is shown</h2>
+<p>A layout can hold more screens than <code>main</code>. A <code>screens</code> block lists the others, each with the condition it is shown on:</p>
+<pre><code>screens {
+  sending:  radio.op_mode == transmit;
+  scanning: radio.op_mode == scanning;
+}
+
+screen main { ... }
+screen sending { ... }
+screen scanning { ... }
+</code></pre>
+<ul>
+<li><strong>The order counts.</strong> The first condition that is true decides. When none is true, <code>main</code> is shown.</li>
+<li><strong>Conditions</strong> are the same as in <code>if</code>, so they can also test a VFO by name, the supply voltage or one of the layout’s own settings, for example <code>low: voltage &lt; 11.5 &amp;&amp; !setting.hide_alert;</code>.</li>
+<li><strong><code>radio.op_mode</code></strong> is what the radio as a whole is doing: <code>normal</code>, <code>scanning</code> or <code>transmit</code>. It stays <code>scanning</code> while a scan is stopped on a signal, and <code>vfo.state</code> tells the two apart. More words will follow, for example for a menu.</li>
+<li><strong>Shared by all screens:</strong> colours, fonts, views and settings. A setting keeps its value when the screen changes.</li>
+<li><strong>No flicker.</strong> The radio draws the new screen straight over the old one, without clearing in between.</li>
+<li><strong>Mistakes that are reported:</strong> a screen in the list that does not exist, a screen that is missing from the list, and a layout with a <code>screens</code> block but no <code>main</code>.</li>
+</ul>
+<p>The block is optional. A layout without it shows <code>main</code>, or its first screen if there is no <code>main</code>.</p>
+<div class="wide"><table>
+<thead>
+<tr>
+<th>Limit</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Screens in a layout</td>
+<td>16</td>
+</tr>
+<tr>
+<td>Elements on one screen, counting every branch of an <code>if</code> and each use of a view</td>
+<td>112</td>
+</tr>
+<tr>
+<td>Texts and icons in one row</td>
+<td>12</td>
+</tr>
+<tr>
+<td>Settings in a layout</td>
+<td>32</td>
+</tr>
+<tr>
+<td>Compiled size of the whole layout</td>
+<td>16,384 bytes</td>
+</tr>
+</tbody>
+</table></div>
+<p>Only the screen that is shown takes up the radio’s memory, so more screens cost space in the layout but no RAM.</p>
+<p>In the designer, “Follow the radio” shows the screen the radio would show for the values that are set there. The buttons beside it show one screen all the time. The sample “Scanning screen” is the main radio with a second screen.</p>
 <h2 id="group-mode">Group mode</h2>
 <p>A VFO can be in frequency, channel or group mode. In group mode it works only with the channels that belong to its selected group.</p>
 <pre><code>icon { x: 30; y: 2; font: label; color: SKY; value: vfo.mode; }
@@ -711,7 +778,7 @@ text { color: rxfreq_col(vfo); value: vfo.rx_frequency; }
 <li>The user edits the text in a web page, with a live preview like the pictures above.</li>
 <li>The page checks it and compiles it to compact data.</li>
 <li>The page sends the data to the radio over the USB COM port.</li>
-<li>The radio picks the screen for its current mode and draws it.</li>
+<li>The radio picks the screen whose condition is true, or main, and draws it.</li>
 <li>While running, the radio compares each item with what it last drew, and redraws only what changed.</li>
 </ol>
 <p>Compiling off the radio keeps the firmware small and catches mistakes before they reach the radio. The original text can be stored beside the data, so a layout can be read back and edited. The firmware needs built-in layouts for any screen that is missing or damaged.</p>

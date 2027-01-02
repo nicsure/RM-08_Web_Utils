@@ -38,7 +38,7 @@ function adopt(d) {
     if (P && P.signal_level === undefined && P.smeter >= 0) V.signal_level = P.smeter * 6;
     V.signal_level = Math.max(0, Math.min(94, Math.round(V.signal_level) || 0)); V.smeter = sUnit(V.signal_level); V.dbm = V.signal_level + floorDbm(V.rx_frequency);
   }
-  for (const v of VFOS) for (const k in UI.LABELS) if (UI.LABELS[k][R.vfos[v][k]] === undefined) R.vfos[v][k] = freshRadio().vfos[v][k];      // a value that no longer exists
+  for (const v of VFOS) for (const k in UI.LABELS) if (k in R.vfos[v] && UI.LABELS[k][R.vfos[v][k]] === undefined) R.vfos[v][k] = freshRadio().vfos[v][k];      // a value that no longer exists
   if (!/^a?b?c?$/.test(R.enabled) || !R.enabled) R.enabled = 'abc';
   if (!R.enabled.includes(R.active)) R.active = R.enabled[0];
 }
@@ -58,7 +58,11 @@ function refresh() {                             // after any change of a value
   const T = /(\d+):(\d+)(?::(\d+))?/.exec(R.time) || [];              // the hour, minute and second follow the time
   R['time.hour'] = (+T[1] || 0) % 24; R['time.minute'] = (+T[2] || 0) % 60; R['time.second'] = R.clock ? new Date().getSeconds() : (+T[3] || 0) % 60;
   if ($('o-dbm')) $('o-dbm').textContent = minus(store.radio.vfos[editing].dbm);
+  const busy = s => VFOS.some(v => R.enabled.includes(v) && s.includes(UI.STATES[R.vfos[v].state]));
+  R['radio.op_mode'] = busy(['transmit']) ? 2 : busy(['scanning', 'scan_monitor']) ? 1 : 0;
   if (!screen) return;
+  if (!wanted && screen.which(R) !== index) { index = screen.which(R); screen = new UI.Screen(built.bytes, index); hover = -1; }
+  if (built.rules) $('follow').textContent = `Follow the radio${wanted ? '' : `: ${built.screens[index]}`}`;
   const full = screen.first, d = screen.draw(store.radio, now());
   show();
   if (d.items || full) $('cost').textContent = `${full ? 'Whole screen' : 'Last change'}: ${d.items} element${d.items === 1 ? '' : 's'}, about ${d.ms < 10 ? d.ms.toFixed(1) : Math.round(d.ms)} ms on the radio`;
@@ -70,7 +74,7 @@ setInterval(() => { if (screen && screen.items.some(i => i.sc && i.sc.due <= now
 setInterval(() => { if (store.radio.clock && screen && store.radio['time.second'] !== new Date().getSeconds()) refresh(); }, 100);
 
 function warnings() {
-  const src = built.sources[index], line = i => src[i][0][0], list = [];
+  const src = built.sources[index], line = i => src[i][0][0], list = [...built.notes];
   for (const [it, t] of screen.warn) list.push([line(screen.items.indexOf(it)), t === null ? 'the icon runs off the screen, so it is not drawn' : `"${t}" runs off the screen, so some characters are not drawn`]);
   for (const [i, j] of screen.overlaps()) list.push([line(j), `overlaps the element on line ${line(i)}, which can leave marks when one of them changes`]);
   $('warnings').innerHTML = [...new Map(list.map(w => [w.join(), w])).values()].slice(0, 8).map(([n, t]) => `<li><button data-line="${n}">Line ${n}</button>${esc(t)}</li>`).join('');
@@ -108,7 +112,7 @@ CodeMirror.defineSimpleMode('nicfw', {
   start: [
     { regex: /\/\/.*/, token: 'comment' }, { regex: /\/\*/, token: 'comment', next: 'comment' }, { regex: /"[^"]*"?/, token: 'string' },
     { regex: /#[0-9A-Fa-f]{6}\b|\d+(?:\.\d+)?/, token: 'number' },
-    { regex: /(?:if|else|screen|area|view|row|text|box|circle|line|bar|meter|icon|font|setting)\b(?!\s*:)/, token: 'keyword' }, { regex: /color\b(?!\s*:)/, token: 'keyword' },
+    { regex: /(?:if|else|screens|screen|area|view|row|text|box|circle|line|bar|meter|icon|font|setting)\b(?!\s*:)/, token: 'keyword' }, { regex: /color\b(?!\s*:)/, token: 'keyword' },
     { regex: /[A-Za-z_]\w*(?=\s*:(?!\s*[A-Z]+\s*;?\s*$))/, token: 'property' },
     { regex: /[A-Z][A-Z0-9_]+\b/, token: 'atom' },
     { regex: /(?:setting|active|inactive1|inactive2|vfo|a|b|c|radio)\.\w+/, token: 'variable-2' },
@@ -142,9 +146,10 @@ function hint(cm) {
     const own = m && m[1].startsWith('setting.') && new RegExp(`setting\\s+${f}\\s*{[^}]*values\\s*:([^;]*);`).exec(all);
     list = own ? own[1].split(',').map(s => s.trim()) : E || values();
   } else if (kind === 'color') list = prop ? colors : [...UI.STATES, 'default'].map(s => s + ': ');
+  else if (kind === 'screens') list = prop ? values() : named('screen').filter(s => s !== 'main').map(s => s + ': ');
   else if (kind === 'icon' && prop && prop[1] === 'value') list = [...UI.ICONS, ...who.flatMap(r => Object.keys(UI.ICON_OF).map(f => `${r}.${f}`))];
-  else if (prop) list = ({ segment_width: settings.map(s => 'setting.' + s), segment_gap: settings.map(s => 'setting.' + s), graduation: ['0.5, 0.5, 0.5, 1.0', '0.2 to 1.0'], align: ['left', 'center', 'right'], valign: ['top', 'middle', 'bottom'], narrow: ['on', 'off'], scroll: ['on', 'off'], angle: values(), type: ['switch', 'choice', 'number', 'color'], font: fonts, value: values(), color: paint(), fill: paint(), outline: paint(), background: paint(), left_color: paint(), middle_color: paint(), right_color: paint(), unlit_color: paint() })[prop[1]] || [];
-  else if (!stack.length) list = /^\s*$/.test(tail) ? ['color ', 'font ', 'setting ', 'view ', 'screen '] : [];
+  else if (prop) list = ({ segment_width: settings.map(s => 'setting.' + s), segment_gap: settings.map(s => 'setting.' + s), graduation: ['0.5, 0.5, 0.5, 1.0', '0.2 to 1.0'], align: ['left', 'center', 'right'], valign: ['top', 'middle', 'bottom'], narrow: ['on', 'off'], scroll: ['on', 'off'], italic: ['on', 'off'], angle: values(), type: ['switch', 'choice', 'number', 'color'], font: fonts, value: values(), color: paint(), fill: paint(), outline: paint(), background: paint(), left_color: paint(), middle_color: paint(), right_color: paint(), unlit_color: paint() })[prop[1]] || [];
+  else if (!stack.length) list = /^\s*$/.test(tail) ? ['color ', 'font ', 'setting ', 'view ', 'screen ', 'screens '] : [];
   else {
     const props = (kinds.length > 1 || kind === 'font' || kind === 'setting') && UI.PROPS[kind] || [];
     list = [...(kind === 'if' || kind === 'else' || ['view', 'screen', 'area'].includes(kind) ? [...ELEMENTS, ...views.map(v => v + '(vfo);')] : kind === 'row' ? ['text', 'icon'] : []), ...(kind === 'view' ? [] : props.map(p => p + ': '))];
@@ -173,16 +178,18 @@ function build() {
     return;
   }
   built = b; built.whole = editor.lineCount();
+  if (!b.screens.includes(wanted)) wanted = '';
   index = Math.max(0, b.screens.indexOf(wanted));
   $('view').classList.remove('stale'); $('stale').hidden = true;
   $('message').className = '';
   $('message').textContent = `No mistakes. Compiled size ${b.bytes.length.toLocaleString('en-GB')} bytes of 16,384.${unsaved(store.current) ? ' Changes not saved.' : ''}`;
   if (b.bytes.length > 16384) { $('message').className = 'bad'; $('message').textContent = `The compiled layout is ${b.bytes.length.toLocaleString('en-GB')} bytes, more than the 16,384 set aside for it.`; }
   $('screens').hidden = b.screens.length < 2;
-  $('screens').innerHTML = b.screens.map((s, i) => `<button data-screen="${i}" aria-pressed="${i === index}">${esc(s)}</button>`).join('');
+  $('screens').innerHTML = b.screens.map((s, i) => `<button data-screen="${i}" aria-pressed="${b.rules ? s === wanted : i === index}">${esc(s)}</button>`).join('');
+  if (b.rules) $('screens').insertAdjacentHTML('afterbegin', `<button id="follow" aria-pressed="${!wanted}">Follow the radio</button>`);
   load();
 }
-let wanted = '';
+let wanted = '';                                  // the screen picked for the preview, '' = the one the radio would show
 function load() {
   screen = new UI.Screen(built.bytes, index);
   const own = store.sets[store.current] || {};
@@ -191,7 +198,7 @@ function load() {
   menu(); refresh();
 }
 const fits = (S, v) => S.kind === 3 ? v === S.default || screen.pal.includes(v) : S.kind === 2 ? v >= S.lo && v <= S.hi : v >= 0 && v < S.choices.length;
-$('screens').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; index = +b.dataset.screen; wanted = built.screens[index]; for (const q of $('screens').children) q.setAttribute('aria-pressed', q === b); load(); });
+$('screens').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.id === 'follow') wanted = ''; else { index = +b.dataset.screen; wanted = built.screens[index]; } for (const q of $('screens').children) q.setAttribute('aria-pressed', q === b); load(); });
 
 /* ------------------------------------------------------------------ controls */
 const changed = () => refresh();
@@ -395,11 +402,13 @@ const code = list => list.map(s => `<code>${esc(s)}</code>`).join(', ');
 const table = rows => `<table>${rows.map(([a, b]) => `<tr><th scope="row"><code>${a}</code></th><td>${b}</td></tr>`).join('')}</table>`;
 $('help').innerHTML = `<h2>Keys</h2>${table([['Ctrl+Space', 'List what can go at the cursor'], ['Ctrl+Z', 'Undo'], ['Ctrl+F', 'Search'], ['Ctrl+S', 'Save the layout as a file'], ['Ctrl+/', 'Turn lines into comments and back']])}
 <h2>Elements and their properties</h2>${table(['text', 'icon', 'row', 'box', 'circle', 'line', 'bar', 'meter', 'area'].map(k => [k, code(UI.PROPS[k])]))}
-<h2>Parts of a layout</h2>${table([['screen main { }', 'What is shown in one mode'], ['area top(active) { }', `Part of the screen for one VFO: ${code(roles)}`], ['view name(vfo) { }', 'A block to use again: <code>name(vfo) { y: 20; }</code>'], ['if (…) { } else { }', 'Tests with <code>==</code> <code>!=</code> <code>&lt;</code> <code>&gt;</code> <code>&amp;&amp;</code> <code>||</code> <code>!</code>'],
+<h2>Parts of a layout</h2>${table([['screen main { }', 'What is shown in one mode'], ['screens { }', 'Which other screen to show when: <code>scanning: radio.op_mode == scanning;</code>. The first condition that is true decides, and <code>main</code> is shown when none is'], ['area top(active) { }', `Part of the screen for one VFO: ${code(roles)}`], ['view name(vfo) { }', 'A block to use again: <code>name(vfo) { y: 20; }</code>'], ['if (…) { } else { }', 'Tests with <code>==</code> <code>!=</code> <code>&lt;</code> <code>&gt;</code> <code>&amp;&amp;</code> <code>||</code> <code>!</code>'],
   ['font name { }', code(UI.PROPS.font)], ['color NAME = #40A0FF;', 'A colour of your own'], ['color name(vfo) { }', 'A colour for each state, then <code>default</code>'], ['setting name { }', `${code(UI.PROPS.setting)}. The type is ${code(['switch', 'choice', 'number', 'color'])}`]])}
 <h2>Values</h2>${table([['VFO', 'After <code>vfo.</code>, <code>active.</code>, <code>a.</code> and so on: ' + code([...UI.FIELDS, 'rx_frequency_part', 'tx_frequency_part'])], ['Radio', code(UI.GLOBALS)], ['Your settings', '<code>setting.name</code>']])}
+<p><code>radio.op_mode</code> is what the radio as a whole is doing: <code>normal</code>, <code>scanning</code> (also while it is stopped on a signal) or <code>transmit</code>. Here it follows the states of the VFOs.</p>
 <p><code>smeter</code> is whole S units, 0 to 9, for text. <code>signal_level</code> is dB above S0 for a <code>meter</code>: S9 is 54 and S9 +40 dB is 94. <code>dbm</code> is the strength in dBm: S9 is −93, or −73 below 30 MHz.</p>
 <p>After <code>vfo.</code> these are the last signal that VFO saw. After <code>radio.</code> they are what the receiver hears now, whichever VFO it is on. A layout can have as many meters as fit.</p>
+<p><code>italic: on;</code> makes a <code>text</code> lean by 12 degrees. A number from 1 to 30 sets another angle.</p>
 <p>A <code>line</code> goes to <code>x2</code>, <code>y2</code>, or it has a <code>length</code> and an <code>angle</code>. Angles are in degrees: 0 points right and they increase anticlockwise, so 90 points up. <code>start</code> leaves a gap between <code>x</code>, <code>y</code> and the line. An angle can be a sum with <code>+</code> <code>-</code> <code>*</code> <code>/</code> and brackets: <code>angle: 90 - time.minute * 6;</code></p>
 <p>A <code>meter</code> is made of segments. <code>segment_width</code> is 1 to 40 pixels, 3 if you leave it out. <code>segment_gap</code> is 0 to 20 pixels, 0 if you leave it out, which gives a solid bar. Either can follow a number setting of the layout, such as <code>segment_gap: setting.gap;</code></p>
 <p>The lit part runs from <code>left_color</code> through <code>middle_color</code> to <code>right_color</code>, and the rest has <code>unlit_color</code>. Left out, they are GREEN, YELLOW, RED and DARK_GRAY. They take the same colours as any element, also your own, a colour setting or a test.</p>
